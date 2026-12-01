@@ -532,7 +532,7 @@ window.GV_CONFIG = {
     clientId: "1000.GVWKW50XUZQM24NCDVBHAWWVJE4UWT", // Client ID (API Console de Zoho, app "Mesa de solicitudes GeoVictoria")
     accountsUrl: "https://accounts.zoho.com",   // .eu / .in / .com.au según su centro de datos
     apiDomain: "https://www.zohoapis.com",
-    modulo: "Mesa_Solicitudes",                 // nombre API del módulo propio
+    modulo: "",                                 // sin módulo propio: el registro oficial es CSS Tareas
     campoDatos: "Datos"                         // nombre API del campo de texto multilínea
   }
 };
@@ -693,7 +693,20 @@ window.GV_CONFIG = {
       return { id: d.details.id, data };
     }
   };
-  const Store = DEMO ? Demo : Zs;
+  // Sin módulo propio en Zoho: las solicitudes quedan en este navegador; el registro oficial es la tarea en CSS Tareas
+  const Local = {
+    load() { return ls.get("gv_local_db") || {}; },
+    async all() { const db = this.load(); const m = new Map(); Object.keys(db).forEach(k => m.set(k, { id: k, data: db[k] })); return m; },
+    async one(title) { const v = this.load()[title]; return v ? { id: title, data: v } : null; },
+    async put(title, data) { const db = this.load(); db[title] = data; ls.set("gv_local_db", db); return { id: title, data }; }
+  };
+  let noModule = !DEMO && !Z.modulo;
+  const isNoMod = e => e && (e.zcode === "INVALID_MODULE" || /module/i.test(String(e.message || "")));
+  const Store = DEMO ? Demo : {
+    async all() { if (noModule) return Local.all(); try { return await Zs.all(); } catch (e) { if (isNoMod(e)) { noModule = true; return Local.all(); } throw e; } },
+    async one(t, id) { return noModule ? Local.one(t) : Zs.one(t, id); },
+    async put(t, d, prev) { if (noModule) return Local.put(t, d); try { return await Zs.put(t, d, prev); } catch (e) { if (isNoMod(e)) { noModule = true; return Local.put(t, d); } throw e; } }
+  };
 
   // Adjuntos: se guardan en memoria hasta que exista el registro y luego se suben a Zoho
   const pendingFiles = {}, demoBlobs = {};
@@ -703,7 +716,7 @@ window.GV_CONFIG = {
     for (const a of list) {
       if (!a || !String(a.id).startsWith("pend_")) continue;
       const pid = a.id, f = pendingFiles[pid]; if (!f) continue;
-      if (DEMO) { const nid = "demo_" + a.id.slice(5); demoBlobs[nid] = URL.createObjectURL(f); a.id = nid; a.url = demoBlobs[nid]; }
+      if (DEMO || noModule) { const nid = "demo_" + a.id.slice(5); demoBlobs[nid] = URL.createObjectURL(f); a.id = nid; a.url = demoBlobs[nid]; }
       else {
         const fd = new FormData(); fd.append("file", f, f.name);
         const r = await zapi(`/${MOD}/${recId}/Attachments`, { method: "POST", body: fd });
@@ -785,7 +798,7 @@ window.GV_CONFIG = {
       async set(data) { await save(title, JSON.parse(JSON.stringify(data)), cache.get(title)); },
       async update(data) {
         const c = cache.get(title);
-        const prev = DEMO ? c : (c && await Zs.one(title, c.id));
+        const prev = DEMO || noModule ? c : (c && await Zs.one(title, c.id));
         if (!prev) throw err("invalid_argument", "No existe");
         await save(title, Object.assign({}, prev.data, JSON.parse(JSON.stringify(data))), prev);
       },
@@ -1673,7 +1686,7 @@ setInterval(()=>{renderClock();renderKPIs();renderList();if(sel&&!typing())rende
     tickets=s.docs.map(d=>d.data()).filter(t=>t&&t.code&&t.createdAt);
     renderKPIs();renderList();if(sel&&!typing())renderDetail();
     resolveNames(tickets.map(t=>t.createdBy));
-  },err=>{clearTimeout(timer);setMsg($("#globalMsg"),err&&/module/i.test(String(err.message))?"Todavía no existe el módulo “Mesa de Solicitudes” en Zoho CRM: puedes buscar empresas y agendar sesiones, pero las solicitudes no se guardarán hasta que un administrador del CRM lo cree.":"No se pudieron cargar las solicitudes.",true)});
+  },err=>{clearTimeout(timer);if(!(err&&/module/i.test(String(err.message))))setMsg($("#globalMsg"),"No se pudieron cargar las solicitudes.",true)});
 })();
 }
 
