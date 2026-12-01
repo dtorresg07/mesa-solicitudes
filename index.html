@@ -225,6 +225,13 @@ body{background:#f7f8fa}
 #bkCal .bkframe{border:0;border-radius:0}
 #bkCal>.line{padding:12px 18px;background:#fff;border-top:1px solid var(--g1);margin:0}
 #durSeg button[aria-checked=true]{background:var(--y0);border-color:var(--y);color:#3d3d3d}
+
+.addcon{display:inline-flex;align-items:center;gap:8px;margin-top:12px;background:none;border:1px dashed var(--b2);color:#0081b3;font:700 14px var(--ui);padding:9px 14px;border-radius:10px;cursor:pointer}
+.addcon:hover{background:var(--b0)}
+.addcon.hl{background:var(--b0);border-style:solid;border-color:var(--b)}
+.conNew{margin-top:14px;padding:16px 18px;border:1px solid var(--b2);border-radius:12px;background:#f5fcff}
+.conNew h4{margin:0;font:700 16px var(--disp);color:var(--g6)}.conNew .hint{margin:2px 0 4px}
+#conOkMsg{margin-top:10px}
 @media(max-width:600px){.reqby-tag{display:none}.hero::after,.hero::before{display:none}}
 body.gated main .view,body.gated #ctaNew,body.gated nav{display:none!important}
 .gate{max-width:820px;margin:0 auto;padding:32px}.gate h2{font-size:clamp(24px,3vw,30px)}
@@ -348,6 +355,25 @@ a.btn.sm{display:inline-flex}
           <div class="grid2">
             <div><label for="nCon">Contacto</label><select id="nCon" disabled><option value="">Primero elige la empresa</option></select></div>
             <div><label for="nTel">Teléfono del contacto</label><input id="nTel" type="tel" placeholder="Se completa desde Zoho" autocomplete="off"></div>
+          </div>
+          <button type="button" class="addcon" id="conAddBtn" hidden><svg class="ic s" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>¿No está el contacto? Agrégalo a Zoho</button>
+          <div class="conNew" id="conNew" hidden>
+            <h4>Nuevo contacto en Zoho CRM</h4>
+            <p class="hint" id="cnFor"></p>
+            <div class="grid2">
+              <div><label for="cnNom">Nombre</label><input id="cnNom" maxlength="40" autocomplete="off"></div>
+              <div><label for="cnApe">Apellidos</label><input id="cnApe" maxlength="80" autocomplete="off"></div>
+            </div>
+            <div class="grid2">
+              <div><label for="cnMail">Correo <span class="opt">recomendado</span></label><input id="cnMail" type="email" maxlength="100" autocomplete="off" placeholder="nombre@empresa.com"></div>
+              <div><label for="cnTel">Teléfono <span class="opt">recomendado</span></label><input id="cnTel" type="tel" maxlength="50" autocomplete="off" placeholder="Ej. 3001234567"></div>
+            </div>
+            <div class="grid2">
+              <div><label for="cnCargo">Cargo <span class="opt">opcional</span></label><input id="cnCargo" maxlength="255" autocomplete="off" placeholder="Ej. Jefe de Recursos Humanos"></div>
+              <div><label for="cnRol">Rol del contacto <span class="opt">opcional</span></label><select id="cnRol"><option value="">Sin definir</option><option>Administrador de Asistencia</option><option>Administrador en Plataforma</option><option>Gerente / VIP</option><option>Sub-Gerencia</option><option>Jefatura</option><option>Encargado</option><option>RRHH</option><option>Finanzas</option><option>Operaciones</option><option>Comercial</option><option>TI</option><option>Técnico</option><option>Asistente</option><option>Analista</option></select></div>
+            </div>
+            <div class="line" style="margin-top:14px"><button type="button" class="btn primary" id="cnSave">Guardar contacto en Zoho</button><button type="button" class="btn outline" id="cnCancel">Cancelar</button></div>
+            <div id="cnMsg"></div>
           </div>
         </section>
 
@@ -820,6 +846,26 @@ window.GV_CONFIG = {
     return { data: await zapi(`/Contacts/search?criteria=${encodeURIComponent(`(Account_Name.id:equals:${m[1]})`)}&fields=Full_Name,Email,Phone&per_page=100`) };
   }
 
+  /* ------------------------ Crear contacto en Zoho ------------------------ */
+  async function createContact(rec) {
+    if (DEMO) {
+      const id = String(Date.now()); const acc = rec.Account_Name && rec.Account_Name.id;
+      (DEMO_CON[acc] = DEMO_CON[acc] || []).push({ id, Full_Name: [rec.First_Name, rec.Last_Name].filter(Boolean).join(" "), Email: rec.Email || "", Phone: rec.Phone || "" });
+      return id;
+    }
+    await ensureToken();
+    let r;
+    try { r = await zapi("/Contacts", { method: "POST", json: { data: [rec], trigger: ["workflow"] } }); }
+    catch (e) { throw e; }
+    const d = (r.data || [])[0];
+    if (!d || d.status !== "success") {
+      const f = d && d.details && d.details.api_name;
+      const m = d && d.code === "DUPLICATE_DATA" ? "Ya existe un contacto con ese correo o teléfono en Zoho CRM." : (d && d.message) || "Zoho no creó el contacto";
+      throw Object.assign(err("invalid_argument", m + (f && d.code !== "DUPLICATE_DATA" ? ` (campo ${f})` : "")), { zcode: d && d.code });
+    }
+    return d.details.id;
+  }
+
   /* --------------------------- Abrir adjuntos --------------------------- */
   async function openAttachment(code, a) {
     if (!a) return;
@@ -874,7 +920,7 @@ window.GV_CONFIG = {
     location.href = `${Z.accountsUrl || "https://accounts.zoho.com"}/oauth/v2/auth?response_type=token&client_id=${encodeURIComponent(Z.clientId)}&scope=${encodeURIComponent(SCOPE)}&redirect_uri=${encodeURIComponent(pageUrl)}&state=${state}`;
     return new Promise(() => {});
   }
-  window.GV_RT = { use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea };
+  window.GV_RT = { use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea, createContact };
 })();
 
 </script>
@@ -1170,9 +1216,33 @@ async function chooseEmp(e){
     contacts=r.map(x=>({id:String(x.id),name:String(x.Full_Name||""),email:String(x.Email||""),phone:String(x.Phone||"")}));
     C.innerHTML=`<option value="">${contacts.length?"Elige un contacto":"Esta empresa no tiene contactos en Zoho"}</option>`+contacts.map((c,i)=>`<option value="${i}">${esc(c.name)}${c.email?" · "+esc(c.email):""}</option>`).join("")}
   catch(err){C.innerHTML=`<option value="">No se pudieron cargar contactos</option>`}
-  C.disabled=false;bkRender();
+  C.disabled=false;$("#conAddBtn").hidden=false;if(!contacts.length)$("#conAddBtn").classList.add("hl");bkRender();
 }
-function clearEmp(){empSel=null;contacts=[];if($("#nTel"))$("#nTel").value="";setTimeout(bkRender,0);$("#empChosen").innerHTML="";$("#empBox").hidden=false;$("#nCon").disabled=true;$("#nCon").innerHTML=`<option value="">Primero elige la empresa</option>`;$("#nEmp").focus()}
+function conNewToggle(on){$("#conNew").hidden=!on;$("#conAddBtn").hidden=on||!(empSel&&empSel.id);$("#cnMsg").innerHTML="";
+  if(on){$("#cnFor").textContent=`Se creará en ${empSel.name} y quedará elegido para esta solicitud.`;$("#cnNom").focus()}}
+$("#conAddBtn").addEventListener("click",()=>conNewToggle(true));
+$("#cnCancel").addEventListener("click",()=>conNewToggle(false));
+$("#cnSave").addEventListener("click",async()=>{
+  const v=id=>$("#"+id).value.trim(),M=$("#cnMsg");
+  if(!empSel||!empSel.id){setMsg(M,"Primero elige una empresa de Zoho CRM.",true);return}
+  if(!v("cnNom")||!v("cnApe")){setMsg(M,"Escribe nombre y apellidos del contacto.",true);(v("cnNom")?$("#cnApe"):$("#cnNom")).focus();return}
+  if(v("cnMail")&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v("cnMail"))){setMsg(M,"Revisa el correo: no parece válido.",true);$("#cnMail").focus();return}
+  if(!v("cnMail")&&!v("cnTel")){setMsg(M,"Agrega al menos el correo o el teléfono para poder contactarlo.",true);$("#cnMail").focus();return}
+  const rec={Account_Name:{id:empSel.id},First_Name:v("cnNom"),Last_Name:v("cnApe")};
+  if(v("cnMail"))rec.Email=v("cnMail");if(v("cnTel"))rec.Phone=v("cnTel");if(v("cnCargo"))rec.Cargo_del_contacto=v("cnCargo");if(v("cnRol"))rec.Contact_Rol=v("cnRol");
+  const b=$("#cnSave");b.disabled=true;setMsg(M,"Guardando en Zoho CRM…");
+  try{const id=await window.GV_RT.createContact(rec);
+    contacts.push({id:String(id),name:rec.First_Name+" "+rec.Last_Name,email:rec.Email||"",phone:rec.Phone||""});
+    const C=$("#nCon"),i=contacts.length-1;
+    C.innerHTML=`<option value="">Elige un contacto</option>`+contacts.map((c,k)=>`<option value="${k}">${esc(c.name)}${c.email?" · "+esc(c.email):""}</option>`).join("");
+    C.value=String(i);C.dispatchEvent(new Event("change",{bubbles:true}));
+    ["cnNom","cnApe","cnMail","cnTel","cnCargo","cnRol"].forEach(x=>$("#"+x).value="");$("#conAddBtn").classList.remove("hl");
+    conNewToggle(false);setMsg($("#conOk")||M,"");
+    const ok=document.createElement("div");ok.className="msg";ok.id="conOkMsg";ok.textContent=`Contacto ${contacts[i].name} creado en Zoho CRM y elegido.`;const prev=$("#conOkMsg");if(prev)prev.remove();$("#conAddBtn").before(ok);setTimeout(()=>ok.remove(),8000);updSummary()}
+  catch(e){setMsg(M,(e&&e.code==="needs_reauth")?"Tu sesión de Zoho expiró. Vuelve a conectarla.":"No se pudo crear el contacto: "+((e&&e.message)||"intenta de nuevo")+".",true)}
+  b.disabled=false;
+});
+function clearEmp(){empSel=null;contacts=[];$("#conAddBtn").hidden=true;$("#conAddBtn").classList.remove("hl");$("#conNew").hidden=true;if($("#nTel"))$("#nTel").value="";setTimeout(bkRender,0);$("#empChosen").innerHTML="";$("#empBox").hidden=false;$("#nCon").disabled=true;$("#nCon").innerHTML=`<option value="">Primero elige la empresa</option>`;$("#nEmp").focus()}
 
 /* ---------- Eventos ---------- */
 window.addEventListener("hashchange",route);
