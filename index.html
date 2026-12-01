@@ -247,7 +247,7 @@ a.btn.sm{display:inline-flex}
   <section class="gate card" id="gate" hidden>
     <div class="eyebrow">Antes de empezar</div>
     <h2>Conecta tu Zoho CRM</h2>
-    <p class="lede" style="font-size:16px">Inicia sesión con <b>tu propio usuario de Zoho CRM</b> (cuenta @geovictoria.com). Con eso buscamos las empresas, sabemos quién eres y guardamos tus solicitudes en Zoho.</p>
+    <p class="lede" style="font-size:16px">Inicia sesión con <b>tu propio usuario de Zoho CRM</b> (cuenta @geovictoria.com o @geovictoria.pro). Con eso buscamos las empresas, sabemos quién eres y guardamos tus solicitudes en Zoho.</p>
     <div class="steps"><div class="step" id="stZoho"></div><div class="step" id="stMs"></div></div>
     <div class="line"><button type="button" class="btn primary" id="gateGo" disabled>Entrar a la mesa de solicitudes</button><button type="button" class="linkbtn" id="gateSkip" style="font-size:14px">Omitir por ahora</button></div>
     <p class="hint">Sin conectar tu Zoho no podrás ver ni crear solicitudes.</p>
@@ -400,8 +400,10 @@ a.btn.sm{display:inline-flex}
 //  (datos de prueba guardados solo en el navegador de cada persona).
 // =====================================================================
 window.GV_CONFIG = {
-  // Dominio corporativo permitido para iniciar sesión
+  // Dominio corporativo principal
   dominio: "geovictoria.com",
+  // Dominios de correo que pueden enlazar su Zoho y usar la mesa
+  dominios: ["geovictoria.com", "geovictoria.pro"],
 
   // Personas que pueden cambiar estado, plan, fechas y Ajustes
   administradores: ["dtorresg@geovictoria.com"],
@@ -1055,7 +1057,7 @@ $("#fNew").addEventListener("submit",async e=>{
   e.preventDefault();const M=$("#nMsg");
   if(!db){setMsg(M,"Conecta tu Zoho CRM para crear solicitudes.",true);return}
   if(!empSel){setMsg(M,"Elige la empresa de Zoho CRM.",true);$("#nEmp").focus();return}
-  if(conn.ms.state!=="ok"||conn.zoho.state!=="ok"){setMsg(M,"Conecta tu Zoho CRM con tu cuenta @geovictoria.com para crear solicitudes.",true);openGate();return}
+  if(conn.ms.state!=="ok"||conn.zoho.state!=="ok"){setMsg(M,"Conecta tu Zoho CRM con tu cuenta corporativa (@"+DOMAIN+") para crear solicitudes.",true);openGate();return}
   const per=curPer();if(!per){setMsg(M,"Elige quién hace la solicitud.",true);$("#nPer").focus();return}
   if(!fMode){setMsg(M,"Elige si necesitas apoyo o agendar una sesión.",true);return}
   if(fMode==="apoyo"&&(!$("#nAsunto").value.trim()||!$("#nDesc").value.trim())){setMsg(M,"Escribe el asunto y las observaciones (paso 3).",true);(!$("#nAsunto").value.trim()?$("#nAsunto"):$("#nDesc")).focus();return}
@@ -1238,7 +1240,7 @@ $("#detail").addEventListener("change",async e=>{
 
 
 /* ---------- Conexión Zoho CRM + Microsoft 365 ---------- */
-const DOMAIN="geovictoria.com",CONN_URL="https://claude.ai/settings/connectors";
+const DOMAINS=((window.GV_CONFIG&&window.GV_CONFIG.dominios)||["geovictoria.com"]).map(d=>String(d).toLowerCase()),DOMAIN=DOMAINS.join(" o @"),CONN_URL="https://claude.ai/settings/connectors";
 const conn={zoho:{state:"idle"},ms:{state:"idle"}};
 const SV={zoho:"Zoho CRM",ms:"Microsoft 365"};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -1281,7 +1283,7 @@ async function checkMs(){
   conn.ms={state:"checking"};renderConn();
   try{const r=await mcp.callTool("Microsoft 365","get_me",{},{cache:false});const p=r&&r.payload||{};
     const email=String(p.mail||p.userPrincipalName||"").toLowerCase(),name=String(p.displayName||"");
-    conn.ms=email.endsWith("@"+DOMAIN)?{state:"ok",email,name,cargo:String(p.jobTitle||"")}:{state:"wrong",email,name};
+    conn.ms=DOMAINS.some(d=>email.endsWith("@"+d))?{state:"ok",email,name,cargo:String(p.jobTitle||"")}:{state:"wrong",email,name};
     if(conn.ms.state==="ok"){me=email;try{canEdit=!!(await U.canEdit())}catch(x){}$("#navAjustes").hidden=!canEdit}}
   catch(e){conn.ms={state:connErr(e&&e.code)}}
   renderConn();applyIdentity();
