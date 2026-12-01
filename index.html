@@ -380,6 +380,9 @@ a.btn.sm{display:inline-flex}
 
         <section class="stc" data-step="detalle" data-only="apoyo">
           <header><span class="sn">2</span><div><h3>¿En qué te ayudamos?</h3><p>La prioridad define el tiempo de respuesta (horas hábiles).</p></div></header>
+          <label id="lCss">CSS responsable</label>
+          <div class="seg" data-for="nCss" role="radiogroup" aria-labelledby="lCss"></div>
+          <select id="nCss" class="vh" tabindex="-1" aria-hidden="true"></select>
           <label id="lTipo">Tipo de apoyo</label>
           <div class="seg" data-for="nTipo" role="radiogroup" aria-labelledby="lTipo"></div>
           <select id="nTipo" class="vh" required tabindex="-1" aria-hidden="true"></select>
@@ -512,15 +515,18 @@ window.GV_CONFIG = {
     modulo: "Tareas_Customer_Success",
     // Enlace para abrir la tarea creada ({id} = id del registro)
     urlRegistro: "https://crm.zoho.com/crm/org685875245/tab/CustomModule83/{id}",
-    responsable: "Daniela Torres Garzón",       // campo "CSS Responsable"
-    propietarioId: "3525045000652091001",       // propietario de la tarea (Daniela). Si no se acepta, queda quien la crea
+    // CSS que se puede elegir en "Pedir apoyo": valor del campo "CSS Responsable" y su usuario de Zoho (propietario de la tarea)
+    responsables: [
+      { nombre: "Lizeth Pachón", valor: "Lizeth Pachón", usuarioId: "3525045000321111467" },
+      { nombre: "Clara Toro", valor: "Clara Toro", usuarioId: "3525045000188386086" },
+      { nombre: "Daniela Torres", valor: "Daniela Torres Garzón", usuarioId: "3525045000652091001" }
+    ],
     estadoInicial: "Pendiente",                 // "Estado de Tarea"
     // Tipo de solicitud de la mesa → "Tipo de tarea" del CRM
     tipos: {
-      "Revisión de novedades": "Revisión ticket y casos criticos",
-      "Error": "Revisión ticket y casos criticos",
-      "Duda": "Gestión de acompañamiento",
-      "Otro": "Gestión de acompañamiento"
+      "Aclaración de dudas": "Gestión de acompañamiento",
+      "Revisión de novedades o errores": "Revisión ticket y casos criticos",
+      "Acompañamiento comercial": "Gestión de acompañamiento"
     },
     tipoDefecto: "Gestión de acompañamiento",
     // Estado en la mesa → "Estado de Tarea" del CRM
@@ -942,7 +948,7 @@ window.GV_CONFIG = {
 const OFF=-5*3600e3, H=3600e3, WS=7.5*H, WE=17*H;
 const PRIO_DEF=[{nombre:"Alta",horas:4},{nombre:"Media",horas:8.5},{nombre:"Baja",horas:17}];
 const ALM_DEF={ini:"12:00",fin:"13:00"};
-const DEF={tipos:[{nombre:"Revisión de novedades"},{nombre:"Error"},{nombre:"Duda"},{nombre:"Otro"}],prioridades:PRIO_DEF,festivos:true,personas:(window.GV_CONFIG&&window.GV_CONFIG.personasIniciales)||[],almuerzo:ALM_DEF};
+const DEF={tipos:[{nombre:"Aclaración de dudas"},{nombre:"Revisión de novedades o errores"},{nombre:"Acompañamiento comercial"}],prioridades:PRIO_DEF,festivos:true,personas:(window.GV_CONFIG&&window.GV_CONFIG.personasIniciales)||[],almuerzo:ALM_DEF};
 const SEM={"":"A tiempo",warn:"Por vencer",late:"Vencido"};
 const prioH=n=>((cfg.prioridades||PRIO_DEF).find(x=>x.nombre===n)||{}).horas;
 const EST={abierto:"Abierto",en_progreso:"En progreso",resuelto:"Resuelto",cerrado:"Cerrado"};
@@ -1109,6 +1115,7 @@ function renderTipos(){
   const opts=cfg.tipos.map(x=>`<option>${esc(x.nombre)}</option>`).join("");
   const keep=$("#ft").value;$("#ft").innerHTML=`<option value="">Todos los tipos</option>`+opts+`<option>Sesión con CSS</option>`;$("#ft").value=keep;
   const k2=$("#nTipo").value;$("#nTipo").innerHTML=opts;if(k2)$("#nTipo").value=k2;
+  {const cs=$("#nCss");if(cs&&!cs.options.length)cs.innerHTML=`<option value=""></option>`+((((window.GV_CONFIG||{}).cssTareas)||{}).responsables||[]).map(x=>`<option value="${esc(x.nombre)}">${esc(x.nombre)}</option>`).join("");}
   const k4=$("#nPrio").value||"Media";$("#nPrio").innerHTML=(cfg.prioridades||PRIO_DEF).map(x=>`<option value="${esc(x.nombre)}">${esc(x.nombre)} · ${esc(hrs(x.horas))} h hábiles</option>`).join("");$("#nPrio").value=k4;
   fillPer();
   slaHint();renderClock();
@@ -1149,6 +1156,7 @@ function tareaRecord(d){
   const s=sla(d),per=d.solicitante||{};
   const lines=[`Solicitud de la Mesa de Solicitudes · Ref: ${d.code}`,
     `Solicitado por: ${per.nombre||""}${per.correo?" <"+per.correo+">":""}${per.area?" · "+per.area:""}${per.cargo?" · "+per.cargo:""}`,
+    d.css?`CSS responsable: ${d.css.valor||d.css.nombre}`:"",
     `Tipo: ${d.tipo} · Prioridad: ${d.prioridad||"—"} · SLA: ${hrs(d.slaHoras||0)} h hábiles · Vence: ${fmt(s.due)}`,
     d.contacto?`Contacto: ${d.contacto.name||""}${d.contacto.email?" · "+d.contacto.email:""}${d.contacto.phone?" · "+d.contacto.phone:""}`:"",
     "", `Asunto: ${d.asunto}`, "Observaciones:", d.descripcion,
@@ -1164,8 +1172,7 @@ function tareaRecord(d){
   if(d.contacto&&d.contacto.email)r.Correo_electr_nico_contacto=d.contacto.email;
   if(d.contacto&&d.contacto.phone)r.Tel_fono_contacto=String(d.contacto.phone).slice(0,30);
   if(/^(Enterprise|SMB)$/i.test(per.area||""))r.Segmento_de_gesti_n=/smb/i.test(per.area)?"SMB":"Enterprise";
-  if(CTC.responsable)r.CSS_Responsable=CTC.responsable;
-  if(CTC.propietarioId)r.Owner={id:CTC.propietarioId};
+  if(d.css){r.CSS_Responsable=d.css.valor||d.css.nombre;if(d.css.usuarioId)r.Owner={id:d.css.usuarioId}}
   return r;
 }
 function tareaSync(t){
@@ -1262,7 +1269,7 @@ window.addEventListener("hashchange",route);
 ["#fq","#fe","#ft"].forEach(s=>$(s).addEventListener("input",renderList));
 $("#list").addEventListener("click",e=>{const r=e.target.closest(".row");if(r)select(r.dataset.id)});
 $("#list").addEventListener("keydown",e=>{const r=e.target.closest(".row");if(r&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(r.dataset.id)}});
-$("#nTipo").addEventListener("change",slaHint);$("#nPrio").addEventListener("change",slaHint);
+$("#nTipo").addEventListener("change",slaHint);$("#nCss").addEventListener("change",()=>{setMsg($("#nMsg"),"");if(typeof updSummary==="function")updSummary()});$("#nPrio").addEventListener("change",slaHint);
 $("#nEmp").addEventListener("input",()=>{clearTimeout(searchT);searchT=setTimeout(searchEmp,400)});
 $("#nEmp").addEventListener("focus",()=>{if($("#nEmp").value.trim().length>1)searchEmp()});
 $("#empOpts").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
@@ -1277,13 +1284,14 @@ $("#fNew").addEventListener("submit",async e=>{
   if(conn.ms.state!=="ok"||conn.zoho.state!=="ok"){setMsg(M,"Conecta tu Zoho CRM con tu cuenta corporativa (@"+DOMAIN+") para crear solicitudes.",true);openGate();return}
   const per=curPer();if(!per){setMsg(M,"Conecta tu Zoho CRM para identificarte como solicitante.",true);openGate();return}
   if(!fMode){setMsg(M,"Elige si necesitas apoyo o agendar una sesión.",true);return}
+  if(fMode==="apoyo"&&!$("#nCss").value){setMsg(M,"Elige el CSS responsable (paso 2).",true);document.querySelector('.seg[data-for="nCss"] button')?.focus();return}
   if(fMode==="apoyo"&&(!$("#nAsunto").value.trim()||!$("#nDesc").value.trim())){setMsg(M,"Escribe el asunto y las observaciones (paso 3).",true);(!$("#nAsunto").value.trim()?$("#nAsunto"):$("#nDesc")).focus();return}
   if($("#bkOn").checked&&!booking){setMsg(M,"Falta elegir día y hora de la sesión (paso 4), o desmarca “Agendar una sesión”. Si ya la agendaste, pulsa “Ya la agendé”.",true);$("#bkBox").scrollIntoView({block:"center"});return}
   const ses=fMode==="sesion",tp=ses?{nombre:"Sesión con CSS"}:(cfg.tipos.find(x=>x.nombre===$("#nTipo").value)||cfg.tipos[0]);
   const ci=$("#nCon").value,c=ci!==""&&contacts[+ci]?contacts[+ci]:null;
   const now=Date.now(),x=loc(now),pre=(tp.nombre.normalize("NFD").replace(/[^A-Za-z]/g,"").slice(0,2)||"SO").toUpperCase();
   const code=`${pre}-${String(x.getUTCFullYear()).slice(2)}${String(x.getUTCMonth()+1).padStart(2,"0")}${String(x.getUTCDate()).padStart(2,"0")}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
-  const doc={code,tipo:tp.nombre,slaHoras:ses?null:+prioH($("#nPrio").value),prioridad:ses?null:$("#nPrio").value,modo:ses?"sesion":"apoyo",empresa:{id:empSel.id||null,name:empSel.name},
+  const doc={code,tipo:tp.nombre,slaHoras:ses?null:+prioH($("#nPrio").value),prioridad:ses?null:$("#nPrio").value,modo:ses?"sesion":"apoyo",css:ses?null:((CTC.responsables||[]).find(x=>x.nombre===$("#nCss").value)||null),empresa:{id:empSel.id||null,name:empSel.name},
     contacto:c?{id:c.id,name:c.name,email:c.email,phone:$("#nTel").value.trim()||c.phone}:null,agenda:$("#bkOn").checked&&booking?Object.assign({duracion:bkDur},booking):null,solicitante:per,area:per.area,creadoPor365:{nombre:conn.ms.name||"",correo:conn.ms.email||""},asunto:ses?($("#nTema").value.trim()||"Sesión con el equipo CSS"):$("#nAsunto").value.trim(),
     descripcion:ses?$("#nTema").value.trim():$("#nDesc").value.trim(),estado:"abierto",createdAt:now,createdBy:me,resolvedAt:null,primeraRespuestaAt:null,plan:"",fechaCompromiso:"",updatedAt:now};
   $("#nSubmit").disabled=true;
@@ -1300,9 +1308,9 @@ $("#fNew").addEventListener("submit",async e=>{
     try{tarea=await GV_RT.cssTarea.create(tareaRecord(doc),(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
     catch(err){setMsg(M,"No se pudo crear la tarea en CSS Tareas"+(err&&err.message?": "+err.message:"")+". Revisa tu permiso en ese módulo e intenta de nuevo.",true);$("#nSubmit").disabled=false;return}
   }
-  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();pending=[];renderFiles();bkReset();setMode("")};
+  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];renderFiles();bkReset();setMode("")};
   try{await db.doc("tickets/"+code).set(doc);
-    $("#fNew").reset();clearEmp();renderTipos();fillPer();pending=[];renderFiles();bkReset();
+    $("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];renderFiles();bkReset();
     setMsg(M,ses?`Sesión ${code} registrada: ${bkWhen(doc.agenda)}.`:`Solicitud ${code} creada${tarea?" y registrada en CSS Tareas":""}. ${inHours(now)?"El reloj SLA ya está corriendo.":"El reloj SLA empezará "+fmt(nextStart(now))+"."}`);setMode("");
     location.hash="#tickets";select(code)}
   catch(err){
@@ -1624,7 +1632,7 @@ function formState(){
 function updSummary(){
   if(!$("#sumList"))return;
   const f=formState();
-  const steps={cliente:f.empresa&&f.contacto,solicitante:f.per,detalle:f.asunto&&f.desc,sesion:f.booked,adjuntos:f.files>0};
+  const steps={cliente:f.empresa&&f.contacto,solicitante:f.per,detalle:f.asunto&&f.desc&&!!$("#nCss").value,sesion:f.booked,adjuntos:f.files>0};
   document.querySelectorAll(".stc[data-step]").forEach(el=>{el.classList.toggle("done",!!steps[el.dataset.step]);if(steps[el.dataset.step])el.classList.remove("flash")});
   const base=[
     ["Empresa",f.empresa?empSel.name:"Falta elegirla",f.empresa?"ok":"todo"],
@@ -1633,6 +1641,7 @@ function updSummary(){
   const items=fMode==="sesion"?base.concat([
     ["Tema",$("#nTema").value.trim()||"Sin tema (opcional)",$("#nTema").value.trim()?"ok":"opt"],
     ["Duración",bkDur||"—","ok"],["Día y hora",f.booked?bkWhen(booking):"Falta elegir en el calendario",f.booked?"ok":"todo"]]):base.concat([
+    ["CSS responsable",$("#nCss").value||"Falta elegirlo",$("#nCss").value?"ok":"todo"],
     ["Tipo y prioridad",$("#nTipo").value+" · "+$("#nPrio").value,"ok"],
     ["Asunto y observaciones",f.asunto&&f.desc?$("#nAsunto").value.trim():"Falta "+[!f.asunto&&"asunto",!f.desc&&"observaciones"].filter(Boolean).join(" y "),f.asunto&&f.desc?"ok":"todo"],
     ["Documentos",f.files?`${f.files} archivo${f.files>1?"s":""}`:"Ninguno (opcional)",f.files?"ok":"opt"]]);
@@ -1643,7 +1652,7 @@ function updSummary(){
 }
 $("#fNew").addEventListener("input",updSummary);
 $("#fNew").addEventListener("change",()=>setTimeout(updSummary,0));
-$("#fNew").addEventListener("submit",()=>{const f=formState(),order=[["cliente",f.empresa],["detalle",f.asunto&&f.desc],["sesion",!f.bk||f.booked]];
+$("#fNew").addEventListener("submit",()=>{const f=formState(),order=[["cliente",f.empresa],["detalle",f.asunto&&f.desc&&!!$("#nCss").value],["sesion",!f.bk||f.booked]];
   const miss=order.find(x=>!x[1]);document.querySelectorAll(".stc.flash").forEach(x=>x.classList.remove("flash"));
   if(miss){const el=document.querySelector(`.stc[data-step="${miss[0]}"]`);el.classList.add("flash");el.scrollIntoView({behavior:"smooth",block:"center"})}},true);
 
