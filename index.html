@@ -439,6 +439,26 @@ window.GV_CONFIG = {
     }
   },
 
+  // Módulo "CSS Tareas" de Zoho CRM: cada solicitud de apoyo crea aquí su tarea
+  cssTareas: {
+    modulo: "Tareas_Customer_Success",
+    // Enlace para abrir la tarea creada ({id} = id del registro)
+    urlRegistro: "https://crm.zoho.com/crm/org685875245/tab/CustomModule83/{id}",
+    responsable: "Daniela Torres Garzón",       // campo "CSS Responsable"
+    propietarioId: "3525045000652091001",       // propietario de la tarea (Daniela). Si no se acepta, queda quien la crea
+    estadoInicial: "Pendiente",                 // "Estado de Tarea"
+    // Tipo de solicitud de la mesa → "Tipo de tarea" del CRM
+    tipos: {
+      "Revisión de novedades": "Revisión ticket y casos criticos",
+      "Error": "Revisión ticket y casos criticos",
+      "Duda": "Gestión de acompañamiento",
+      "Otro": "Gestión de acompañamiento"
+    },
+    tipoDefecto: "Gestión de acompañamiento",
+    // Estado en la mesa → "Estado de Tarea" del CRM
+    estados: { abierto: "Pendiente", en_progreso: "En proceso", resuelto: "Realizado", cerrado: "Realizado" }
+  },
+
   // Zoho CRM (cliente tipo "Client-based Applications" en api-console.zoho.com)
   zoho: {
     clientId: "1000.GVWKW50XUZQM24NCDVBHAWWVJE4UWT", // Client ID (API Console de Zoho, app "Mesa de solicitudes GeoVictoria")
@@ -547,7 +567,7 @@ window.GV_CONFIG = {
     if (r.status === 403) throw err("invalid_argument", "Sin permiso en Zoho");
     if (opts.raw) { if (!r.ok) throw err("unavailable"); return r; }
     const body = await r.json().catch(() => ({}));
-    if (!r.ok) throw err(r.status === 400 ? "invalid_argument" : "unavailable", body.message || body.code || "Error de Zoho");
+    if (!r.ok) throw Object.assign(err(r.status === 400 ? "invalid_argument" : "unavailable", body.message || body.code || "Error de Zoho"), { zcode: body.code || "" });
     return body;
   }
 
@@ -627,6 +647,42 @@ window.GV_CONFIG = {
     }
     return changed;
   }
+
+
+  /* ---------------------- Módulo CSS Tareas (Zoho CRM) ---------------------- */
+  // Cada solicitud de apoyo crea una tarea en "CSS Tareas" con los campos del módulo
+  const CT = Object.assign({ modulo: "Tareas_Customer_Success", estadoInicial: "Pendiente", tipos: {}, tipoDefecto: "Gestión de acompañamiento" }, C.cssTareas || {});
+  const tareaUrl = id => (CT.urlRegistro ? CT.urlRegistro.replace("{id}", id) : "");
+  async function tareaPost(rec) {
+    const r = await zapi(`/${CT.modulo}`, { method: "POST", json: { data: [rec], trigger: ["workflow"] } });
+    const d = (r.data || [])[0];
+    if (!d || d.status !== "success") throw Object.assign(err("invalid_argument", (d && d.message) || "Zoho no creó la tarea"), { zcode: d && d.code, detalle: d && d.details });
+    return d.details.id;
+  }
+  const cssTarea = {
+    async create(rec, files) {
+      if (DEMO) { const id = "demo-tarea-" + Date.now(); return { id, url: "" }; }
+      let id;
+      try { id = await tareaPost(rec); }
+      catch (e) {
+        // Si el propietario o un valor de lista no es aceptado, reintenta sin esos campos
+        if (rec.Owner || rec.Contacto) { const r2 = Object.assign({}, rec); delete r2.Owner; delete r2.Contacto; id = await tareaPost(r2); }
+        else throw e;
+      }
+      for (const pid of files || []) {
+        const f = pendingFiles[pid]; if (!f) continue;
+        const fd = new FormData(); fd.append("file", f, f.name);
+        try { await zapi(`/${CT.modulo}/${id}/Attachments`, { method: "POST", body: fd }); } catch (e) {}
+      }
+      return { id, url: tareaUrl(id) };
+    },
+    async update(id, fields) {
+      if (DEMO || !id) return;
+      await zapi(`/${CT.modulo}`, { method: "PUT", json: { data: [Object.assign({ id }, fields)], trigger: ["workflow"] } });
+    },
+    config: CT,
+    url: tareaUrl
+  };
 
   let cache = new Map(), loaded = false, listeners = [], timer = null, loading = null;
   const snapDoc = (id, e) => ({ id, exists: !!e, data: () => (e ? e.data : undefined), metadata: { fromCache: false, hasPendingWrites: false } });
@@ -776,7 +832,7 @@ window.GV_CONFIG = {
     location.href = `${Z.accountsUrl || "https://accounts.zoho.com"}/oauth/v2/auth?response_type=token&client_id=${encodeURIComponent(Z.clientId)}&scope=${encodeURIComponent(SCOPE)}&redirect_uri=${encodeURIComponent(pageUrl)}&state=${state}`;
     return new Promise(() => {});
   }
-  window.GV_RT = { use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect };
+  window.GV_RT = { use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea };
 })();
 
 </script>
@@ -985,7 +1041,45 @@ function select(code){
   renderList();renderDetail();
   if(db&&code){unNotes=db.collection(`tickets/${code}/notas`).orderBy("at","desc").limit(200).onSnapshot(s=>{notes=s.docs.map(d=>d.data());renderDetail()},()=>{})}
 }
+
+/* ---------- CSS Tareas (Zoho CRM) ---------- */
+const CTC=(window.GV_CONFIG&&window.GV_CONFIG.cssTareas)||{};
+const isoBog=ms=>new Date(ms+OFF).toISOString().slice(0,19)+"-05:00";
+const dateBog=ms=>new Date(ms+OFF).toISOString().slice(0,10);
+function tareaRecord(d){
+  const s=sla(d),per=d.solicitante||{};
+  const lines=[`Solicitud de la Mesa de Solicitudes · Ref: ${d.code}`,
+    `Solicitado por: ${per.nombre||""}${per.correo?" <"+per.correo+">":""}${per.area?" · "+per.area:""}${per.cargo?" · "+per.cargo:""}`,
+    `Tipo: ${d.tipo} · Prioridad: ${d.prioridad||"—"} · SLA: ${hrs(d.slaHoras||0)} h hábiles · Vence: ${fmt(s.due)}`,
+    d.contacto?`Contacto: ${d.contacto.name||""}${d.contacto.email?" · "+d.contacto.email:""}${d.contacto.phone?" · "+d.contacto.phone:""}`:"",
+    "", `Asunto: ${d.asunto}`, "Observaciones:", d.descripcion,
+    d.adjuntos&&d.adjuntos.length?`\nAdjuntos (${d.adjuntos.length}): ${d.adjuntos.map(a=>a.nombre).join(", ")}`:""].filter(x=>x!=="").join("\n");
+  const r={Name:`${d.asunto} - ${d.empresa.name}`.slice(0,120),
+    Tipo_de_gesti_n:(CTC.tipos||{})[d.tipo]||CTC.tipoDefecto||"Gestión de acompañamiento",
+    Estado_de_Reuni_n:CTC.estadoInicial||"Pendiente",
+    Fecha_Comprometida:isoBog(s.due),
+    Cumpli_SLA_primera_acci_n:"Pendiente",
+    Comentarios:lines.slice(0,30000)};
+  if(d.empresa.id)r.Nombre_Empresa={id:d.empresa.id};
+  if(d.contacto&&d.contacto.id&&/^\d{10,}$/.test(String(d.contacto.id)))r.Contacto={id:d.contacto.id};
+  if(d.contacto&&d.contacto.email)r.Correo_electr_nico_contacto=d.contacto.email;
+  if(d.contacto&&d.contacto.phone)r.Tel_fono_contacto=String(d.contacto.phone).slice(0,30);
+  if(/^(Enterprise|SMB)$/i.test(per.area||""))r.Segmento_de_gesti_n=/smb/i.test(per.area)?"SMB":"Enterprise";
+  if(CTC.responsable)r.CSS_Responsable=CTC.responsable;
+  if(CTC.propietarioId)r.Owner={id:CTC.propietarioId};
+  return r;
+}
+function tareaSync(t){
+  const id=t&&t.cssTarea&&t.cssTarea.id;if(!id||!window.GV_RT||!GV_RT.cssTarea)return;
+  const s=sla(t),f={};
+  const est=(CTC.estados||{})[t.estado];if(est)f.Estado_de_Reuni_n=est;
+  if(t.primeraRespuestaAt){f.Fecha_primera_acci_n_CSS=dateBog(t.primeraRespuestaAt);f.Cumpli_SLA_primera_acci_n=biz(t.createdAt,t.primeraRespuestaAt)<=s.target?"Si":"No"}
+  const fc=t.fechaCompromiso&&fromLocalInput(String(t.fechaCompromiso).length===10?t.fechaCompromiso+"T17:00":t.fechaCompromiso);
+  if(fc)f.Fecha_Comprometida=isoBog(fc);
+  GV_RT.cssTarea.update(id,f).catch(()=>{});
+}
 async function upd(code,data){
+  {const t=tickets.find(x=>x.code===code);if(t&&t.cssTarea)tareaSync(Object.assign({},t,data));}
   try{await db.doc("tickets/"+code).update({...data,updatedAt:Date.now()});return true}
   catch(e){setMsg($("#globalMsg"),e&&e.code==="invalid_argument"?"Tu usuario de Zoho no tiene permiso en el módulo Mesa de Solicitudes. Pídelo a tu administrador de Zoho.":"No se pudo guardar. Intenta de nuevo.",true);return false}
 }
@@ -1077,11 +1171,20 @@ $("#fNew").addEventListener("submit",async e=>{
     if(pending.some(p=>!p.done)){setMsg(M,"Algunos archivos no se pudieron subir. Quítalos o vuelve a intentar.",true);$("#nSubmit").disabled=false;return}
     doc.adjuntos=pending.map(p=>p.done);
   }
+  let tarea=null;
+  if(!ses&&window.GV_RT&&GV_RT.cssTarea){
+    setMsg(M,"Creando la tarea en CSS Tareas…");
+    try{tarea=await GV_RT.cssTarea.create(tareaRecord(doc),(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
+    catch(err){setMsg(M,"No se pudo crear la tarea en CSS Tareas"+(err&&err.message?": "+err.message:"")+". Revisa tu permiso en ese módulo e intenta de nuevo.",true);$("#nSubmit").disabled=false;return}
+  }
+  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();pending=[];renderFiles();bkReset();setMode("")};
   try{await db.doc("tickets/"+code).set(doc);
     $("#fNew").reset();clearEmp();renderTipos();fillPer();pending=[];renderFiles();bkReset();
-    setMsg(M,ses?`Sesión ${code} registrada: ${bkWhen(doc.agenda)}.`:`Solicitud ${code} creada. ${inHours(now)?"El reloj SLA ya está corriendo.":"El reloj SLA empezará "+fmt(nextStart(now))+"."}`);setMode("");
+    setMsg(M,ses?`Sesión ${code} registrada: ${bkWhen(doc.agenda)}.`:`Solicitud ${code} creada${tarea?" y registrada en CSS Tareas":""}. ${inHours(now)?"El reloj SLA ya está corriendo.":"El reloj SLA empezará "+fmt(nextStart(now))+"."}`);setMode("");
     location.hash="#tickets";select(code)}
-  catch(err){setMsg(M,err&&err.code==="invalid_argument"?"Tu usuario de Zoho no tiene permiso en el módulo Mesa de Solicitudes. Pídelo a tu administrador de Zoho.":err&&err.code==="quota_exceeded"?"Se alcanzó el límite de almacenamiento de la página.":"No se pudo crear la solicitud. Intenta de nuevo.",true)}
+  catch(err){
+    if(tarea){done();M.innerHTML=`<div class="msg">Tarea creada en CSS Tareas (${esc(code)}). El reloj SLA corre desde ahora${tarea.url?` · <a href="${esc(tarea.url)}" target="_blank" rel="noopener">Abrir en Zoho CRM</a>`:""}.</div>`;$("#nSubmit").disabled=false;return}
+    setMsg(M,err&&err.code==="invalid_argument"?"Tu usuario de Zoho no tiene permiso en el módulo Mesa de Solicitudes. Pídelo a tu administrador de Zoho.":err&&err.code==="quota_exceeded"?"Se alcanzó el límite de almacenamiento de la página.":"No se pudo crear la solicitud. Intenta de nuevo.",true)}
   $("#nSubmit").disabled=false;
 });
 
