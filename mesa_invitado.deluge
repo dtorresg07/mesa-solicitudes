@@ -1,0 +1,42 @@
+// Función independiente de Zoho CRM: mesa_invitado
+// Argumento: correo (texto). Devuelve solo lo mínimo para agendar.
+// Configuración > Desarrollador > Funciones > Nueva función > Independiente
+// Luego: ⋯ > REST API > activar "Clave API" y copiar la URL.
+string standalone.mesa_invitado(string correo)
+{
+	resp = Map();
+	resp.put("ok",false);
+	if(correo == null)
+	{
+		return resp.toString();
+	}
+	correo = correo.trim().toLowerCase();
+	if(!correo.contains("@") || correo.length() > 100 || correo.contains(")") || correo.contains("("))
+	{
+		return resp.toString();
+	}
+	contactos = zoho.crm.searchRecords("Contacts","(Email:equals:" + correo + ")",1,5);
+	if(contactos == null || contactos.size() == 0)
+	{
+		return resp.toString();
+	}
+	c = contactos.get(0);
+	cuenta = c.get("Account_Name");
+	if(cuenta == null)
+	{
+		return resp.toString();
+	}
+	acc = zoho.crm.getRecordById("Accounts",cuenta.get("id").toLong());
+	tel = ifnull(c.get("Phone"),"");
+	if(tel == "")
+	{
+		tel = ifnull(c.get("Mobile"),"");
+	}
+	resp.put("ok",true);
+	resp.put("empresa",ifnull(acc.get("Account_Name"),""));
+	resp.put("contacto",ifnull(c.get("Full_Name"),""));
+	resp.put("telefono",tel);
+	resp.put("css",ifnull(acc.get("CSS_Asignado"),""));
+	resp.put("cssCorreo",ifnull(acc.get("Email_Customer_Success_Asignado"),""));
+	return resp.toString();
+}

@@ -232,6 +232,18 @@ body{background:#f7f8fa}
 .conNew{margin-top:14px;padding:16px 18px;border:1px solid var(--b2);border-radius:12px;background:#f5fcff}
 .conNew h4{margin:0;font:700 16px var(--disp);color:var(--g6)}.conNew .hint{margin:2px 0 4px}
 #conOkMsg{margin-top:10px}
+
+.guestbox{margin-top:22px;padding:18px 20px;border:2px solid var(--y);border-radius:16px;background:var(--y0)}
+.gb-h{display:flex;gap:14px;align-items:flex-start}.gb-h h3{margin:0;font:700 18px/1.3 var(--disp);color:var(--g6)}.gb-h p{margin:4px 0 0;color:var(--g5);font-size:15px}
+.gb-ic{width:44px;height:44px;border-radius:12px;background:var(--y);display:grid;place-items:center;color:#3d3d3d;flex:none}
+.gb-form{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.gb-form input{flex:1 1 260px;min-width:0}
+#gMsg .msg{margin-top:10px}
+body.guest #nav,body.guest #ctaNew,body.guest #clock,body.guest .clock,body.guest .hero .kpis,body.guest .modes,body.guest .nf-head .hint,body.guest .reqby,body.guest #empClear,body.guest #conAddBtn,body.guest #conNew,body.guest #navAjustes,body.guest #empHint,body.guest #bkOpen{display:none!important}
+body.guest #nTel{background:var(--g1)}
+.gcard{display:flex;align-items:center;gap:14px;margin-top:4px;padding:14px 18px;background:#fff;border:1px solid var(--g2);border-left:4px solid var(--y);border-radius:14px;box-shadow:var(--sh-sm)}
+.gcard b{display:block;font:700 17px/1.25 var(--disp);color:var(--g6)}.gcard small{display:block;color:var(--g5);font-size:14px}
+.gcard .gav{width:44px;height:44px;border-radius:50%;background:var(--y);color:#3d3d3d;display:grid;place-items:center;font:700 16px var(--disp);flex:none}
+.gcard .btn{margin-left:auto}
 @media(max-width:600px){.reqby-tag{display:none}.hero::after,.hero::before{display:none}}
 body.gated main .view,body.gated #ctaNew,body.gated nav{display:none!important}
 .gate{max-width:820px;margin:0 auto;padding:32px}.gate h2{font-size:clamp(24px,3vw,30px)}
@@ -302,11 +314,17 @@ a.btn.sm{display:inline-flex}
   <div class="msg" id="demoBar" hidden style="margin-top:0"><b>Modo demostración.</b> Los datos de prueba se guardan solo en este navegador. Cuando el administrador de Zoho complete la configuración, la mesa usará tu Zoho CRM real.</div>
   <section class="gate card" id="gate" hidden>
     <div class="eyebrow">Antes de empezar</div>
-    <h2>Conecta tu Zoho CRM</h2>
+    <h2>Equipo GeoVictoria: conecta tu Zoho CRM</h2>
     <p class="lede" style="font-size:16px">Inicia sesión con <b>tu propio usuario de Zoho CRM</b> (cuenta @geovictoria.com o @geovictoria.pro). Con eso buscamos las empresas, sabemos quién eres y guardamos tus solicitudes en Zoho.</p>
     <div class="steps"><div class="step" id="stZoho"></div><div class="step" id="stMs"></div></div>
     <div class="line"><button type="button" class="btn primary" id="gateGo" disabled>Entrar a la mesa de solicitudes</button><button type="button" class="linkbtn" id="gateSkip" style="font-size:14px">Omitir por ahora</button></div>
     <p class="hint">Sin conectar tu Zoho no podrás ver ni crear solicitudes.</p>
+    <div class="guestbox" id="guestBox">
+      <div class="gb-h"><span class="gb-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>
+        <div><h3>¿Eres cliente de GeoVictoria? Entra como invitado</h3><p>Agenda una sesión con tu CSS. Escribe el mismo correo que tienes registrado en GeoVictoria y completamos tus datos.</p></div></div>
+      <form class="gb-form" id="guestForm" novalidate><label class="vh" for="gEmail">Tu correo</label><input id="gEmail" type="email" inputmode="email" autocomplete="email" placeholder="tu.correo@empresa.com"><button type="submit" class="btn secondary" id="gGo">Entrar como invitado</button></form>
+      <div id="gMsg" aria-live="polite"></div>
+    </div>
   </section>
   <div id="globalMsg"></div>
 
@@ -343,6 +361,7 @@ a.btn.sm{display:inline-flex}
         </div>
 
         <div class="reqby" id="whoCard" aria-live="polite"></div>
+        <div class="gcard" id="guestCard" hidden></div>
         <section class="stc" data-step="cliente" data-only="any">
           <header><span class="sn">1</span><div><h3>Cliente</h3><p>La empresa tal como está en Zoho CRM y su persona de contacto.</p></div></header>
           <label for="nEmp">Empresa</label>
@@ -493,6 +512,12 @@ window.GV_CONFIG = {
   ],
 
   // Zoho Bookings: calendario para agendar la sesión dentro de la misma solicitud
+  // Acceso como invitado (clientes): función de Zoho CRM expuesta como API con clave.
+  // Pega aquí la URL "API Key" de la función mesa_invitado (Configuración > Funciones > REST API).
+  invitado: {
+    endpoint: ""
+  },
+
   bookings: {
     url: "https://geovictoria.zohobookings.com/4631613000007542978",   // duración por defecto (1 hora)
     // Enlace directo de cada duración (la página general no conserva los datos precargados)
@@ -501,6 +526,13 @@ window.GV_CONFIG = {
       { nombre: "30 min", url: "https://geovictoria.zohobookings.com/4631613000007564375" },
       { nombre: "1 hora", url: "https://geovictoria.zohobookings.com/4631613000007542978" }
     ],
+    // Agenda de cada CSS para invitados (solo agendan con la CSS asignada a su cuenta en el CRM).
+    // Nombre igual al campo "CSS Asignado" de la Cuenta. correo = el que llega a "Correo de KAM".
+    porCss: {
+      "Lizeth Pachón": { correo: "lpachon@geovictoria.pro", duraciones: [] },
+      "Clara Toro": { correo: "ctoro@geovictoria.com", duraciones: [] },
+      "Daniela Torres Garzón": { correo: "dtorresg@geovictoria.com", duraciones: [] }
+    },
     // Nombre EXACTO de cada campo del formulario de Bookings → dato de la solicitud
     campos: {
       kam: "Correo de KAM",
@@ -931,6 +963,9 @@ window.GV_CONFIG = {
   // Conexión automática: al abrir la mesa sin sesión, ir directo al inicio de sesión de Zoho (una vez por visita)
   async function autoConnect() {
     if (zTok()) return true;
+    // Solo redirige solo a quien ya se conectó antes en este navegador (los invitados ven la pantalla de entrada)
+    let known = false; try { known = localStorage.getItem("gv_conn_ok") === "1"; } catch (e) {}
+    if (!known && !DEMO) return false;
     let tried = false; try { tried = sessionStorage.getItem("gv_auto_zoho") === "1"; sessionStorage.setItem("gv_auto_zoho", "1"); } catch (e) {}
     if (tried) return false;
     if (DEMO) { await zohoConnect(); return true; }
@@ -939,7 +974,27 @@ window.GV_CONFIG = {
     location.href = `${Z.accountsUrl || "https://accounts.zoho.com"}/oauth/v2/auth?response_type=token&client_id=${encodeURIComponent(Z.clientId)}&scope=${encodeURIComponent(SCOPE)}&redirect_uri=${encodeURIComponent(pageUrl)}&state=${state}`;
     return new Promise(() => {});
   }
-  window.GV_RT = { use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea, createContact };
+  /* --------------------------- Invitados --------------------------- */
+  async function guestLookup(correo) {
+    correo = String(correo || "").trim().toLowerCase();
+    const IV = C.invitado || {};
+    if (DEMO || !IV.endpoint) {
+      if (!DEMO) throw err("not_configured", "El acceso de invitados aún no está activo.");
+      await new Promise(r => setTimeout(r, 400));
+      if (/^noexiste@/.test(correo)) return { ok: false };
+      return { ok: true, empresa: "Clínica Las Américas S.A.S.", contacto: "María Fernanda Ruiz", telefono: "3104567890", css: "Lizeth Pachón", cssCorreo: "" };
+    }
+    const u = IV.endpoint + (IV.endpoint.includes("?") ? "&" : "?") + "correo=" + encodeURIComponent(correo);
+    let r;
+    try { r = await fetch(u, { method: "GET" }); } catch (e) { throw err("unavailable", "No pudimos validar tu correo. Intenta de nuevo en unos segundos."); }
+    const body = await r.json().catch(() => ({}));
+    let out = body && body.details && body.details.output;
+    if (typeof out === "string") { try { out = JSON.parse(out); } catch (e) { out = null; } }
+    if (!r.ok || !out) throw err("unavailable", "No pudimos validar tu correo. Intenta de nuevo en unos segundos.");
+    return out;
+  }
+
+  window.GV_RT = { guestLookup, use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea, createContact };
 })();
 
 </script>
@@ -1134,7 +1189,7 @@ function slaHint(){
   $("#nSla").textContent=`SLA ${hrs(tp.horas)} h hábiles. ${inHours(n)?"El reloj arranca de inmediato":"El reloj arranca "+fmt(st)}; vencería ${fmt(addBiz(n,tp.horas*H))}.`;
 }
 function route(){
-  let v=(location.hash||"#tickets").slice(1);if(!["tickets","nueva","ajustes"].includes(v))v="tickets";if(v==="ajustes"&&!canEdit)v="tickets";
+  let v=(location.hash||"#tickets").slice(1);if(GUEST)v="nueva";if(!["tickets","nueva","ajustes"].includes(v))v="tickets";if(v==="ajustes"&&!canEdit)v="tickets";
   document.querySelectorAll(".view").forEach(x=>x.classList.toggle("on",x.id==="v-"+v));
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.dataset.v===v));
   $("#ctaNew").hidden=v==="nueva";if(v==="ajustes")renderAjustes();if(v==="nueva")slaHint();
@@ -1308,9 +1363,9 @@ $("#fNew").addEventListener("submit",async e=>{
     try{tarea=await GV_RT.cssTarea.create(tareaRecord(doc),(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
     catch(err){setMsg(M,"No se pudo crear la tarea en CSS Tareas"+(err&&err.message?": "+err.message:"")+". Revisa tu permiso en ese módulo e intenta de nuevo.",true);$("#nSubmit").disabled=false;return}
   }
-  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];renderFiles();bkReset();setMode("")};
+  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();setMode("")};
   try{await db.doc("tickets/"+code).set(doc);
-    $("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];renderFiles();bkReset();
+    $("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();
     setMsg(M,ses?`Sesión ${code} registrada: ${bkWhen(doc.agenda)}.`:`Solicitud ${code} creada${tarea?" y registrada en CSS Tareas":""}. ${inHours(now)?"El reloj SLA ya está corriendo.":"El reloj SLA empezará "+fmt(nextStart(now))+"."}`);setMode("");
     location.hash="#tickets";select(code)}
   catch(err){
@@ -1346,7 +1401,12 @@ $("#detail").addEventListener("click",async e=>{
 
 $("#tipos").addEventListener("click",e=>{if(e.target.classList.contains("rm")){const i=+e.target.closest(".line").dataset.i;readTipos();readPers();cfgDraft.tipos.splice(i,1);cfg={...cfg,tipos:cfgDraft.tipos,personas:cfgDraft.personas};renderAjustes()}});
 let cfgDraft={tipos:[],personas:[]};
+let GUEST=null;
+const nName=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase();
+function cssAgenda(name){const m=((window.GV_CONFIG||{}).bookings||{}).porCss||{};const k=Object.keys(m).find(k=>nName(k)===nName(name));return k?Object.assign({nombre:k},m[k]):null}
+const maskTel=t=>{const d=String(t||"").replace(/\D/g,"");return d.length>4?"••• ••• "+d.slice(-4):d};
 function curPer(){
+  if(GUEST)return{nombre:GUEST.contacto||GUEST.email,correo:GUEST.email,area:"Cliente",cargo:GUEST.empresa||""};
   const m=typeof conn!=="undefined"&&conn.ms;if(!m||m.state!=="ok"||!m.email)return null;
   const hit=(cfg.personas||[]).find(x=>String(x.correo).toLowerCase()===m.email);
   return hit?{nombre:hit.nombre,correo:m.email,area:hit.area||"",cargo:hit.cargo||m.cargo||""}:{nombre:m.name||m.email.split("@")[0],correo:m.email,area:"",cargo:m.cargo||""};
@@ -1532,7 +1592,34 @@ async function checkMs(){
 function applyIdentity(){fillPer();if(typeof bkRender==="function")bkRender()}
 function openGate(){document.body.classList.add("gated");$("#gate").hidden=false;renderConn();window.scrollTo({top:0})}
 function closeGate(){document.body.classList.remove("gated");$("#gate").hidden=true;route()}
+function enterGuest(g){
+  GUEST=g;try{sessionStorage.setItem("gv_guest",JSON.stringify(g))}catch(e){}
+  document.body.classList.add("guest");
+  empSel={id:"",name:g.empresa||"",guest:true};contacts=[{id:"",name:g.contacto||g.email,email:g.email,phone:g.telefono||""}];
+  $("#empBox").hidden=true;$("#empChosen").innerHTML=`<div class="chosen"><span>${IC.bld}${esc(g.empresa||"")}</span></div>`;
+  const C=$("#nCon");C.innerHTML=`<option value="0">${esc(g.contacto||g.email)}</option>`;C.value="0";C.disabled=true;
+  const T=$("#nTel");T.value=maskTel(g.telefono);T.readOnly=true;
+  const a=cssAgenda(g.css),ini=(g.contacto||g.email).split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+  $("#guestCard").hidden=false;$("#guestCard").innerHTML=`<span class="gav">${esc(ini)}</span><span><b>Hola, ${esc((g.contacto||"").split(" ")[0]||"bienvenido")}</b><small>${esc(g.email)} · ${esc(g.empresa||"")}</small><small>Agendas con tu CSS: <b style="display:inline;font-size:15px">${esc((a&&a.nombre)||g.css||"sin asignar")}</b></small></span><button type="button" class="btn outline sm" id="guestOut">Salir</button>`;
+  $("#whoBox").innerHTML=`<span class="who"><span class="av">${esc(ini)}</span><span class="nm">Invitado</span></span>`;
+  $(".nf-head h2").textContent="Agenda una sesión con tu CSS";
+  {const h=document.querySelector(".hero h1"),l=document.querySelector(".hero .lede"),e=document.querySelector(".hero .eyebrow");if(h)h.textContent="Agenda una sesión con tu CSS de GeoVictoria";if(l)l.textContent="Elige la duración, el día y la hora. Tus datos ya están cargados desde GeoVictoria y la cita se confirma al instante.";if(e)e.textContent="Acompañamiento a clientes"}
+  bkDur=null;renderDur();setMode("sesion");closeGate();updSummary();
+}
+document.addEventListener("click",e=>{if(e.target.closest("#guestOut")){try{sessionStorage.removeItem("gv_guest")}catch(x){}location.hash="";location.reload()}});
+$("#guestForm").addEventListener("submit",async e=>{
+  e.preventDefault();const M=$("#gMsg"),em=$("#gEmail").value.trim().toLowerCase();
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){setMsg(M,"Escribe un correo válido.",true);$("#gEmail").focus();return}
+  if(DOMAINS.some(d=>em.endsWith("@"+d))){setMsg(M,"Con un correo de GeoVictoria entra conectando tu Zoho CRM (arriba).",true);return}
+  const b=$("#gGo");b.disabled=true;setMsg(M,"Buscando tu correo…");
+  try{const r=await window.GV_RT.guestLookup(em);
+    if(!r||!r.ok){setMsg(M,"Correo inválido. Por favor ingresa el mismo correo que tienes registrado en GeoVictoria.",true);$("#gEmail").focus()}
+    else{setMsg(M,"");enterGuest(Object.assign({},r,{email:em}))}}
+  catch(x){setMsg(M,(x&&x.message)||"No pudimos validar tu correo. Intenta de nuevo.",true)}
+  b.disabled=false;
+});
 async function initConn(){
+  try{const g=JSON.parse(sessionStorage.getItem("gv_guest")||"null");if(g&&g.email){enterGuest(g);return}}catch(e){}
   renderConn();
   if(!mcp){openGate();return}
   try{if(window.GV_RT.autoConnect&&await window.GV_RT.autoConnect()){await Promise.all([checkZoho(),checkMs()]);if(conn.zoho.state==="ok"&&conn.ms.state==="ok"){closeGate();return}}}catch(e){}
@@ -1562,10 +1649,12 @@ function bkWhen(a){
   return [when,who&&"con "+who,a.booking_id&&"Reserva "+a.booking_id].filter(Boolean).join(" · ")||"Agendada";
 }
 function bkData(){const per=curPer(),ci=$("#nCon").value,c=ci!==""&&contacts[+ci]?contacts[+ci]:null;
+  if(GUEST){const a=cssAgenda(GUEST.css);return{kam:GUEST.cssCorreo||(a&&a.correo)||"",empresa:GUEST.empresa||"",contacto:GUEST.contacto||"",telefono:String(GUEST.telefono||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
   return{kam:per?per.correo:"",empresa:empSel?empSel.name:"",contacto:c?c.name:"",telefono:($("#nTel").value||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
 let bkDur=null;
-function bkBase(){const ds=BK.duraciones||[];const x=ds.find(z=>z.nombre===bkDur)||ds[ds.length-1];return x?x.url:BK.url}
-function renderDur(){const box=$("#durSeg");if(!box)return;const ds=BK.duraciones||[];if(!bkDur&&ds.length)bkDur=ds[ds.length-1].nombre;
+function bkDs(){if(GUEST){const a=cssAgenda(GUEST.css);return a&&a.duraciones&&a.duraciones.length?a.duraciones:[]}return BK.duraciones||[]}
+function bkBase(){const ds=bkDs();if(GUEST&&!ds.length)return "";const x=ds.find(z=>z.nombre===bkDur)||ds[ds.length-1];return x?x.url:BK.url}
+function renderDur(){const box=$("#durSeg");if(!box)return;const ds=bkDs();if(bkDur&&!ds.some(z=>z.nombre===bkDur))bkDur=null;if(!bkDur&&ds.length)bkDur=ds[ds.length-1].nombre;
   box.innerHTML=ds.map(x=>`<button type="button" role="radio" aria-checked="${x.nombre===bkDur}" data-v="${esc(x.nombre)}">${esc(x.nombre)}</button>`).join("");$("#lDur").hidden=box.hidden=!ds.length}
 function bkUrl(d,embed){
   const f=BK.campos||{},parts=[];let all=true;
@@ -1580,6 +1669,7 @@ function bkRender(){
   setTimeout(updSummary,0);
   if(!BK.url){$("#bkBox").hidden=true;return}
   const on=$("#bkOn").checked;$("#bkPanel").hidden=!on;if(!on)return;
+  if(GUEST&&!bkDs().length){$("#bkCal").hidden=true;$("#bkMiss").innerHTML=`<div class="msg err">${GUEST.css?`La agenda de tu CSS (${esc(GUEST.css)}) todavía no está disponible aquí.`:"Tu cuenta todavía no tiene una CSS asignada."} Escríbele a tu KAM o a tu CSS para coordinar la sesión.</div>`;return}
   const d=bkData(),miss=[!d.kam&&"quién solicita",!d.empresa&&"la empresa",!d.contacto&&"el contacto",!d.telefono&&"el teléfono"].filter(Boolean);
   const url=bkUrl(d,true);$("#bkOpen").href=bkUrl(d,false);
   const core=[!d.empresa&&"la empresa",!d.contacto&&"el contacto",!d.kam&&"quién solicita"].filter(Boolean);
@@ -1587,9 +1677,9 @@ function bkRender(){
   if(booking){$("#bkMiss").innerHTML="";$("#bkCal").hidden=true;
     $("#bkDone").innerHTML=`<div class="chosen"><span>${IC.cal}Sesión agendada · ${esc(bkWhen(booking))}</span><button type="button" class="btn outline sm" id="bkRedo">Cambiar</button></div>`;return}
   $("#bkDone").innerHTML="";$("#bkCal").hidden=false;
-  {const ch=$("#bkChips");if(ch)ch.innerHTML=[["Empresa",d.empresa],["Contacto",d.contacto],["Teléfono",d.telefono],["Tu correo",d.kam]].map(([k,v])=>`<li class="${v?"ok":""}"><span>${esc(k)}</span>${esc(v||"Zoho Bookings lo pedirá")}</li>`).join("");
+  {const ch=$("#bkChips");if(ch)ch.innerHTML=[["Empresa",d.empresa],["Contacto",d.contacto],["Teléfono",GUEST?maskTel(d.telefono):d.telefono],[GUEST?"Correo CSS":"Tu correo",d.kam]].map(([k,v])=>`<li class="${v?"ok":""}"><span>${esc(k)}</span>${esc(v||"Zoho Bookings lo pedirá")}</li>`).join("");
    const dt=$("#bkDurTag");if(dt)dt.textContent=bkDur||"";}
-  $("#bkMiss").innerHTML=miss.length?`<div class="msg">Completa ${esc(miss.join(", "))} arriba y el calendario los tomará solo. Si no, Zoho Bookings te los pedirá.</div>`:`<p class="hint" style="margin:0 0 8px">Datos listos: solo elige el CSS, el día y la hora. La cita se confirma al instante.</p>`;
+  $("#bkMiss").innerHTML=miss.length?`<div class="msg">Completa ${esc(miss.join(", "))} arriba y el calendario los tomará solo. Si no, Zoho Bookings te los pedirá.</div>`:`<p class="hint" style="margin:0 0 8px">Datos listos: solo elige ${GUEST?"":"el CSS, "}el día y la hora. La cita se confirma al instante.</p>`;
   if(!canFrame){$("#bkFrameBox").innerHTML=`<div class="empty" style="padding:24px">El calendario se muestra dentro de la página cuando está publicada. Aquí puedes abrirlo con tus datos en otra pestaña.</div>`;return}
   if(url!==bkSrc){clearTimeout(bkT);bkT=setTimeout(()=>{bkSrc=url;$("#bkFrame").src=url},700)}
 }
