@@ -238,6 +238,8 @@ body{background:#f7f8fa}
 .gb-ic{width:44px;height:44px;border-radius:12px;background:var(--y);display:grid;place-items:center;color:#3d3d3d;flex:none}
 .gb-form{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}.gb-form input{flex:1 1 260px;min-width:0}
 #gMsg .msg{margin-top:10px}
+.gb-data{margin-top:14px}.gb-emp{display:flex;align-items:center;gap:10px;padding:12px 14px;background:#fff;border:1px solid var(--g2);border-radius:12px;font-weight:700;color:var(--g6);margin-bottom:4px}.gb-emp small{display:block;font-weight:600;color:var(--g5)}
+@media(max-width:700px){.gb-data .grid3{grid-template-columns:1fr}}
 body.guest #nav,body.guest #ctaNew,body.guest #clock,body.guest .clock,body.guest .hero .kpis,body.guest .modes,body.guest .nf-head .hint,body.guest .reqby,body.guest #empClear,body.guest #conAddBtn,body.guest #conNew,body.guest #navAjustes,body.guest #empHint,body.guest #bkOpen{display:none!important}
 body.guest #nTel{background:var(--g1)}
 .gcard{display:flex;align-items:center;gap:14px;margin-top:4px;padding:14px 18px;background:#fff;border:1px solid var(--g2);border-left:4px solid var(--y);border-radius:14px;box-shadow:var(--sh-sm)}
@@ -321,8 +323,17 @@ a.btn.sm{display:inline-flex}
     <p class="hint">Sin conectar tu Zoho no podrás ver ni crear solicitudes.</p>
     <div class="guestbox" id="guestBox">
       <div class="gb-h"><span class="gb-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>
-        <div><h3>¿Eres cliente de GeoVictoria? Entra como invitado</h3><p>Agenda una sesión con tu CSS. Escribe el mismo correo que tienes registrado en GeoVictoria y completamos tus datos.</p></div></div>
-      <form class="gb-form" id="guestForm" novalidate><label class="vh" for="gEmail">Tu correo</label><input id="gEmail" type="email" inputmode="email" autocomplete="email" placeholder="tu.correo@empresa.com"><button type="submit" class="btn secondary" id="gGo">Entrar como invitado</button></form>
+        <div><h3>¿Eres cliente de GeoVictoria? Agenda una sesión con tu CSS</h3><p>Escribe el NIT de tu empresa tal como está registrado en GeoVictoria. Luego dejas tus datos y eliges el día y la hora.</p></div></div>
+      <form class="gb-form" id="guestForm" novalidate><label class="vh" for="gNit">NIT de la empresa</label><input id="gNit" inputmode="numeric" autocomplete="off" placeholder="NIT de tu empresa (ej. 900123456)"><button type="submit" class="btn secondary" id="gGo">Continuar</button></form>
+      <form class="gb-data" id="guestData" novalidate hidden>
+        <div class="gb-emp" id="gEmp"></div>
+        <div class="grid3">
+          <div><label for="gNom">Tu nombre</label><input id="gNom" autocomplete="name" maxlength="80" placeholder="Nombre y apellido"></div>
+          <div><label for="gMail">Tu correo</label><input id="gMail" type="email" inputmode="email" autocomplete="email" maxlength="100" placeholder="tu.correo@empresa.com"></div>
+          <div><label for="gTel">Tu teléfono</label><input id="gTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 3001234567"></div>
+        </div>
+        <div class="line" style="margin-top:12px"><button type="submit" class="btn primary">Agendar mi sesión</button><button type="button" class="linkbtn" id="gBack">Cambiar NIT</button></div>
+      </form>
       <div id="gMsg" aria-live="polite"></div>
     </div>
   </section>
@@ -515,6 +526,9 @@ window.GV_CONFIG = {
   // Acceso como invitado (clientes): función de Zoho CRM expuesta como API con clave.
   // Pega aquí la URL "API Key" de la función mesa_invitado (Configuración > Funciones > REST API).
   invitado: {
+    // Directorio cifrado NIT → empresa y CSS asignada (cuentas de cada CSS). Solo se abre con el NIT exacto.
+    directorio: "nits.json",
+    // Alternativa: URL de la función mesa_invitado de Zoho CRM (si el administrador la crea)
     endpoint: ""
   },
 
@@ -975,23 +989,30 @@ window.GV_CONFIG = {
     return new Promise(() => {});
   }
   /* --------------------------- Invitados --------------------------- */
-  async function guestLookup(correo) {
-    correo = String(correo || "").trim().toLowerCase();
+  async function guestLookup(nitIn) {
+    const dg = String(nitIn || "").replace(/\D/g, "");
     const IV = C.invitado || {};
-    if (DEMO || !IV.endpoint) {
+    if (dg.length < 6) return { ok: false };
+    if (DEMO || !IV.directorio) {
       if (!DEMO) throw err("not_configured", "El acceso de invitados aún no está activo.");
-      await new Promise(r => setTimeout(r, 400));
-      if (/^noexiste@/.test(correo)) return { ok: false };
-      return { ok: true, empresa: "Clínica Las Américas S.A.S.", contacto: "María Fernanda Ruiz", telefono: "3104567890", css: "Lizeth Pachón", cssCorreo: "" };
+      await new Promise(r => setTimeout(r, 300));
+      return dg.startsWith("9001") ? { ok: true, empresa: "Clínica Las Américas S.A.S.", css: "Lizeth Pachón" } : { ok: false };
     }
-    const u = IV.endpoint + (IV.endpoint.includes("?") ? "&" : "?") + "correo=" + encodeURIComponent(correo);
-    let r;
-    try { r = await fetch(u, { method: "GET" }); } catch (e) { throw err("unavailable", "No pudimos validar tu correo. Intenta de nuevo en unos segundos."); }
-    const body = await r.json().catch(() => ({}));
-    let out = body && body.details && body.details.output;
-    if (typeof out === "string") { try { out = JSON.parse(out); } catch (e) { out = null; } }
-    if (!r.ok || !out) throw err("unavailable", "No pudimos validar tu correo. Intenta de nuevo en unos segundos.");
-    return out;
+    let dir;
+    try { const r = await fetch(IV.directorio + "?t=" + Math.floor(Date.now() / 600000), { cache: "no-store" }); dir = await r.json(); }
+    catch (e) { throw err("unavailable", "No pudimos validar el NIT. Intenta de nuevo en unos segundos."); }
+    const te = new TextEncoder();
+    const tryKey = async k => {
+      const base = await crypto.subtle.importKey("raw", te.encode("nit:" + k), "PBKDF2", false, ["deriveBits"]);
+      const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: te.encode(dir.s), iterations: dir.i, hash: "SHA-256" }, base, 328));
+      const id = btoa(String.fromCharCode(...bits.slice(0, 9))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      const blob = dir.d && dir.d[id]; if (!blob) return null;
+      const raw = Uint8Array.from(atob(blob), ch => ch.charCodeAt(0));
+      const key = await crypto.subtle.importKey("raw", bits.slice(9, 41), "AES-GCM", false, ["decrypt"]);
+      return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12))));
+    };
+    const v = (await tryKey(dg)) || (dg.length > 9 ? await tryKey(dg.slice(0, 9)) : null);
+    return v ? { ok: true, empresa: v.e || "", css: v.c || "", nit: dg } : { ok: false };
   }
 
   window.GV_RT = { guestLookup, use: async name => (name in caps ? caps[name] : null), openAttachment, autoConnect, cssTarea, createContact };
@@ -1598,7 +1619,7 @@ function enterGuest(g){
   empSel={id:"",name:g.empresa||"",guest:true};contacts=[{id:"",name:g.contacto||g.email,email:g.email,phone:g.telefono||""}];
   $("#empBox").hidden=true;$("#empChosen").innerHTML=`<div class="chosen"><span>${IC.bld}${esc(g.empresa||"")}</span></div>`;
   const C=$("#nCon");C.innerHTML=`<option value="0">${esc(g.contacto||g.email)}</option>`;C.value="0";C.disabled=true;
-  const T=$("#nTel");T.value=maskTel(g.telefono);T.readOnly=true;
+  const T=$("#nTel");T.value=g.telefono||"";T.readOnly=true;
   const a=cssAgenda(g.css),ini=(g.contacto||g.email).split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
   $("#guestCard").hidden=false;$("#guestCard").innerHTML=`<span class="gav">${esc(ini)}</span><span><b>Hola, ${esc((g.contacto||"").split(" ")[0]||"bienvenido")}</b><small>${esc(g.email)} · ${esc(g.empresa||"")}</small><small>Agendas con tu CSS: <b style="display:inline;font-size:15px">${esc((a&&a.nombre)||g.css||"sin asignar")}</b></small></span><button type="button" class="btn outline sm" id="guestOut">Salir</button>`;
   $("#whoBox").innerHTML=`<span class="who"><span class="av">${esc(ini)}</span><span class="nm">Invitado</span></span>`;
@@ -1607,16 +1628,27 @@ function enterGuest(g){
   bkDur=null;renderDur();setMode("sesion");closeGate();updSummary();
 }
 document.addEventListener("click",e=>{if(e.target.closest("#guestOut")){try{sessionStorage.removeItem("gv_guest")}catch(x){}location.hash="";location.reload()}});
+let gFound=null;
 $("#guestForm").addEventListener("submit",async e=>{
-  e.preventDefault();const M=$("#gMsg"),em=$("#gEmail").value.trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){setMsg(M,"Escribe un correo válido.",true);$("#gEmail").focus();return}
-  if(DOMAINS.some(d=>em.endsWith("@"+d))){setMsg(M,"Con un correo de GeoVictoria entra conectando tu Zoho CRM (arriba).",true);return}
-  const b=$("#gGo");b.disabled=true;setMsg(M,"Buscando tu correo…");
-  try{const r=await window.GV_RT.guestLookup(em);
-    if(!r||!r.ok){setMsg(M,"Correo inválido. Por favor ingresa el mismo correo que tienes registrado en GeoVictoria.",true);$("#gEmail").focus()}
-    else{setMsg(M,"");enterGuest(Object.assign({},r,{email:em}))}}
-  catch(x){setMsg(M,(x&&x.message)||"No pudimos validar tu correo. Intenta de nuevo.",true)}
+  e.preventDefault();const M=$("#gMsg"),nit=$("#gNit").value.replace(/\D/g,"");
+  if(nit.length<6){setMsg(M,"Escribe el NIT de tu empresa (solo números).",true);$("#gNit").focus();return}
+  const b=$("#gGo");b.disabled=true;setMsg(M,"Buscando tu empresa…");
+  try{const r=await window.GV_RT.guestLookup(nit);
+    if(!r||!r.ok){setMsg(M,"NIT inválido. Por favor ingresa el mismo NIT que tu empresa tiene registrado en GeoVictoria.",true);$("#gNit").focus()}
+    else{gFound=r;setMsg(M,"");const a=cssAgenda(r.css);
+      $("#gEmp").innerHTML=`${IC.bld}<span>${esc(r.empresa)}<small>Tu CSS: ${esc((a&&a.nombre)||r.css||"sin asignar")}</small></span>`;
+      $("#guestForm").hidden=true;$("#guestData").hidden=false;$("#gNom").focus()}}
+  catch(x){setMsg(M,(x&&x.message)||"No pudimos validar el NIT. Intenta de nuevo.",true)}
   b.disabled=false;
+});
+$("#gBack").addEventListener("click",()=>{gFound=null;$("#guestData").hidden=true;$("#guestForm").hidden=false;setMsg($("#gMsg"),"");$("#gNit").focus()});
+$("#guestData").addEventListener("submit",e=>{
+  e.preventDefault();const M=$("#gMsg"),nom=$("#gNom").value.trim().replace(/\s+/g," "),em=$("#gMail").value.trim().toLowerCase(),tel=$("#gTel").value.trim(),td=tel.replace(/\D/g,"");
+  if(!gFound)return;
+  if(nom.length<3){setMsg(M,"Escribe tu nombre.",true);$("#gNom").focus();return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){setMsg(M,"Revisa tu correo: no parece válido.",true);$("#gMail").focus();return}
+  if(td.length<7||td.length>15){setMsg(M,"Revisa tu teléfono: escribe solo números, mínimo 7.",true);$("#gTel").focus();return}
+  setMsg(M,"");enterGuest({nit:gFound.nit,empresa:gFound.empresa,css:gFound.css,cssCorreo:"",contacto:nom,email:em,telefono:tel});
 });
 async function initConn(){
   try{const g=JSON.parse(sessionStorage.getItem("gv_guest")||"null");if(g&&g.email){enterGuest(g);return}}catch(e){}
@@ -1652,7 +1684,7 @@ function bkData(){const per=curPer(),ci=$("#nCon").value,c=ci!==""&&contacts[+ci
   if(GUEST){const a=cssAgenda(GUEST.css);return{kam:GUEST.cssCorreo||(a&&a.correo)||"",empresa:GUEST.empresa||"",contacto:GUEST.contacto||"",telefono:String(GUEST.telefono||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
   return{kam:per?per.correo:"",empresa:empSel?empSel.name:"",contacto:c?c.name:"",telefono:($("#nTel").value||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
 let bkDur=null;
-function bkDs(){if(GUEST){const a=cssAgenda(GUEST.css);return a&&a.duraciones&&a.duraciones.length?a.duraciones:[]}return BK.duraciones||[]}
+function bkDs(){if(GUEST){const a=cssAgenda(GUEST.css);if(!a)return [];return a.duraciones&&a.duraciones.length?a.duraciones:(BK.duraciones||[])}return BK.duraciones||[]}
 function bkBase(){const ds=bkDs();if(GUEST&&!ds.length)return "";const x=ds.find(z=>z.nombre===bkDur)||ds[ds.length-1];return x?x.url:BK.url}
 function renderDur(){const box=$("#durSeg");if(!box)return;const ds=bkDs();if(bkDur&&!ds.some(z=>z.nombre===bkDur))bkDur=null;if(!bkDur&&ds.length)bkDur=ds[ds.length-1].nombre;
   box.innerHTML=ds.map(x=>`<button type="button" role="radio" aria-checked="${x.nombre===bkDur}" data-v="${esc(x.nombre)}">${esc(x.nombre)}</button>`).join("");$("#lDur").hidden=box.hidden=!ds.length}
@@ -1677,7 +1709,7 @@ function bkRender(){
   if(booking){$("#bkMiss").innerHTML="";$("#bkCal").hidden=true;
     $("#bkDone").innerHTML=`<div class="chosen"><span>${IC.cal}Sesión agendada · ${esc(bkWhen(booking))}</span><button type="button" class="btn outline sm" id="bkRedo">Cambiar</button></div>`;return}
   $("#bkDone").innerHTML="";$("#bkCal").hidden=false;
-  {const ch=$("#bkChips");if(ch)ch.innerHTML=[["Empresa",d.empresa],["Contacto",d.contacto],["Teléfono",GUEST?maskTel(d.telefono):d.telefono],[GUEST?"Correo CSS":"Tu correo",d.kam]].map(([k,v])=>`<li class="${v?"ok":""}"><span>${esc(k)}</span>${esc(v||"Zoho Bookings lo pedirá")}</li>`).join("");
+  {const ch=$("#bkChips");if(ch)ch.innerHTML=[["Empresa",d.empresa],["Contacto",d.contacto],["Teléfono",d.telefono],[GUEST?"Correo CSS":"Tu correo",d.kam]].map(([k,v])=>`<li class="${v?"ok":""}"><span>${esc(k)}</span>${esc(v||"Zoho Bookings lo pedirá")}</li>`).join("");
    const dt=$("#bkDurTag");if(dt)dt.textContent=bkDur||"";}
   $("#bkMiss").innerHTML=miss.length?`<div class="msg">Completa ${esc(miss.join(", "))} arriba y el calendario los tomará solo. Si no, Zoho Bookings te los pedirá.</div>`:`<p class="hint" style="margin:0 0 8px">Datos listos: solo elige ${GUEST?"":"el CSS, "}el día y la hora. La cita se confirma al instante.</p>`;
   if(!canFrame){$("#bkFrameBox").innerHTML=`<div class="empty" style="padding:24px">El calendario se muestra dentro de la página cuando está publicada. Aquí puedes abrirlo con tus datos en otra pestaña.</div>`;return}
