@@ -179,7 +179,7 @@ label .opt{font:600 12px var(--ui);color:var(--g5);background:var(--g1);padding:
 @media(max-width:600px){.stc{padding:16px}.bkframe iframe{height:980px}.seg button{flex:1 1 auto;justify-content:center}}'
 /* ===== Visual corporativo GeoVictoria ===== */
 body{background:#f7f8fa}
-.hero{background:var(--y);border-bottom:0;position:relative;overflow:hidden}
+.hero{background:linear-gradient(120deg,#ffd75e 0%,#ffe48f 100%);border-bottom:0;position:relative;overflow:hidden}
 .hero::after{content:"";position:absolute;right:-120px;top:-160px;width:520px;height:520px;border-radius:50%;background:rgba(255,255,255,.16);pointer-events:none}
 .hero::before{content:"";position:absolute;left:-90px;bottom:-200px;width:360px;height:360px;border-radius:50%;background:rgba(255,255,255,.10);pointer-events:none}
 .hero .wrap{position:relative;z-index:1}
@@ -282,6 +282,23 @@ a.btn.sm{display:inline-flex}
  .kpis{gap:10px}.kpi{padding:14px;gap:10px}.kpi .chip{width:36px;height:36px}
  .row{grid-template-columns:minmax(0,1fr)}.sla{text-align:left}.grid2,.grid3,.facts{grid-template-columns:minmax(0,1fr)}.formcard,.detail{padding:18px}}
 @media(prefers-reduced-motion:no-preference){.meter i{transition:width .6s var(--ease)}}
+.gate{max-width:860px;margin:28px auto 40px;padding:0 16px}
+.gw-head{text-align:center;margin-bottom:18px}.gw-head h2{font:700 30px/1.2 var(--disp);color:var(--g6);margin:6px 0 0}
+.gw-card{background:#fff;border:1px solid var(--g2);border-radius:20px;padding:24px 26px;box-shadow:0 10px 30px rgba(60,60,60,.08)}
+.gw-client{border:2px solid var(--y);box-shadow:0 14px 34px rgba(255,187,0,.18)}
+.gw-top{display:flex;gap:16px;align-items:flex-start}.gw-top h3{margin:6px 0 4px;font:700 22px/1.25 var(--disp);color:var(--g6)}.gw-top p{margin:0;color:var(--g5);font-size:15.5px;line-height:1.5}
+.gw-ic{width:54px;height:54px;border-radius:16px;background:var(--y);color:#3d3d3d;display:grid;place-items:center;flex:none}.gw-ic .ic{width:28px;height:28px}
+.gw-ic.b{background:var(--b0);color:#0081b3}
+.gw-tag{display:inline-block;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;background:var(--y0);color:#8a6400;padding:4px 10px;border-radius:999px}.gw-tag.b{background:var(--b0);color:#0081b3}
+.gw-client .gb-form{margin-top:18px}.gw-client .gb-form input{font-size:17px;padding:14px 16px}.gw-client .gb-form .btn{padding:0 26px}
+.gw-or{display:flex;align-items:center;gap:14px;margin:26px 4px 18px;color:var(--g5);font-weight:700;font-size:14px}.gw-or::before,.gw-or::after{content:"";flex:1;height:1px;background:var(--g2)}
+.gw-team .steps{margin-top:16px}.gw-team .line{margin-top:6px}
+body.gated .hero .kpis{display:none}
+@media(max-width:600px){.gw-card{padding:18px}.gw-top{flex-direction:column}.gw-head h2{font-size:24px}}
+.gw-team #stMs{display:none}
+.gw-team .step,.gw-team .step.bad{background:var(--g0,#f7f8fa);border:1px solid var(--g2)}
+.gw-team .step .num{background:var(--b0);color:#0081b3}
+body.gated #clock,body.gated #whoBox{display:none}
 </style>
 </head>
 <body>
@@ -314,17 +331,12 @@ a.btn.sm{display:inline-flex}
 
 <main class="wrap">
   <div class="msg" id="demoBar" hidden style="margin-top:0"><b>Modo demostración.</b> Los datos de prueba se guardan solo en este navegador. Cuando el administrador de Zoho complete la configuración, la mesa usará tu Zoho CRM real.</div>
-  <section class="gate card" id="gate" hidden>
-    <div class="eyebrow">Antes de empezar</div>
-    <h2>Equipo GeoVictoria: conecta tu Zoho CRM</h2>
-    <p class="lede" style="font-size:16px">Inicia sesión con <b>tu propio usuario de Zoho CRM</b> (cuenta @geovictoria.com o @geovictoria.pro). Con eso buscamos las empresas, sabemos quién eres y guardamos tus solicitudes en Zoho.</p>
-    <div class="steps"><div class="step" id="stZoho"></div><div class="step" id="stMs"></div></div>
-    <div class="line"><button type="button" class="btn primary" id="gateGo" disabled>Entrar a la mesa de solicitudes</button><button type="button" class="linkbtn" id="gateSkip" style="font-size:14px">Omitir por ahora</button></div>
-    <p class="hint">Sin conectar tu Zoho no podrás ver ni crear solicitudes.</p>
-    <div class="guestbox" id="guestBox">
-      <div class="gb-h"><span class="gb-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></svg></span>
-        <div><h3>¿Eres cliente de GeoVictoria? Agenda una sesión con tu CSS</h3><p>Escribe el NIT de tu empresa tal como está registrado en GeoVictoria. Luego dejas tus datos y eliges el día y la hora.</p></div></div>
-      <form class="gb-form" id="guestForm" novalidate><label class="vh" for="gNit">NIT de la empresa</label><input id="gNit" inputmode="numeric" autocomplete="off" placeholder="NIT de tu empresa (ej. 900123456)"><button type="submit" class="btn secondary" id="gGo">Continuar</button></form>
+  <section class="gate" id="gate" hidden>
+    <div class="gw-head"><div class="eyebrow">Bienvenido</div><h2>¿Cómo quieres entrar?</h2></div>
+    <div class="gw-card gw-client" id="guestBox">
+      <div class="gw-top"><span class="gw-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>
+        <div><span class="gw-tag">Soy cliente</span><h3>Agenda una sesión con tu CSS</h3><p>Escribe el NIT de tu empresa tal como está registrado en GeoVictoria. Luego dejas tus datos y eliges el día y la hora.</p></div></div>
+      <form class="gb-form" id="guestForm" novalidate><label class="vh" for="gNit">NIT de la empresa</label><input id="gNit" inputmode="numeric" autocomplete="off" placeholder="NIT de tu empresa (ej. 900123456)"><button type="submit" class="btn primary" id="gGo">Continuar</button></form>
       <form class="gb-data" id="guestData" novalidate hidden>
         <div class="gb-emp" id="gEmp"></div>
         <div class="grid3">
@@ -332,9 +344,16 @@ a.btn.sm{display:inline-flex}
           <div><label for="gMail">Tu correo</label><input id="gMail" type="email" inputmode="email" autocomplete="email" maxlength="100" placeholder="tu.correo@empresa.com"></div>
           <div><label for="gTel">Tu teléfono</label><input id="gTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ej. 3001234567"></div>
         </div>
-        <div class="line" style="margin-top:12px"><button type="submit" class="btn primary">Agendar mi sesión</button><button type="button" class="linkbtn" id="gBack">Cambiar NIT</button></div>
+        <div class="line" style="margin-top:14px"><button type="submit" class="btn primary">Agendar mi sesión</button><button type="button" class="linkbtn" id="gBack">Cambiar NIT</button></div>
       </form>
       <div id="gMsg" aria-live="polite"></div>
+    </div>
+    <div class="gw-or"><span>¿Trabajas en GeoVictoria?</span></div>
+    <div class="gw-card gw-team">
+      <div class="gw-top"><span class="gw-ic b"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <div><span class="gw-tag b">Soy colaborador</span><h3>Entra con tu Zoho CRM</h3><p>Usa tu usuario de Zoho CRM (@geovictoria.com o @geovictoria.pro) para pedir apoyo o revisión, agendar sesiones y seguir cada caso.</p></div></div>
+      <div class="steps"><div class="step" id="stZoho"></div><div class="step" id="stMs"></div></div>
+      <div class="line"><button type="button" class="btn secondary" id="gateGo" disabled>Entrar a la mesa de solicitudes</button><button type="button" class="linkbtn" id="gateSkip" style="font-size:14px">Omitir por ahora</button></div>
     </div>
   </section>
   <div id="globalMsg"></div>
@@ -1611,8 +1630,10 @@ async function checkMs(){
   renderConn();applyIdentity();
 }
 function applyIdentity(){fillPer();if(typeof bkRender==="function")bkRender()}
-function openGate(){document.body.classList.add("gated");$("#gate").hidden=false;renderConn();window.scrollTo({top:0})}
-function closeGate(){document.body.classList.remove("gated");$("#gate").hidden=true;route()}
+const HERO0={};
+function heroSet(h,l,e){const H=document.querySelector(".hero h1"),L=document.querySelector(".hero .lede"),E=document.querySelector(".hero .eyebrow");if(!H)return;if(!HERO0.h){HERO0.h=H.textContent;HERO0.l=L.textContent;HERO0.e=E.textContent}H.textContent=h;L.textContent=l;E.textContent=e}
+function openGate(){heroSet("Mesa de solicitudes GeoVictoria","Clientes: agenda una sesión con tu CSS en pocos pasos. Equipo GeoVictoria: pide apoyo o revisión para tus clientes y sigue cada caso.","Acompañamiento a clientes");document.body.classList.add("gated");$("#gate").hidden=false;renderConn();window.scrollTo({top:0})}
+function closeGate(){if(HERO0.h&&!GUEST)heroSet(HERO0.h,HERO0.l,HERO0.e);document.body.classList.remove("gated");$("#gate").hidden=true;route()}
 function enterGuest(g){
   GUEST=g;try{sessionStorage.setItem("gv_guest",JSON.stringify(g))}catch(e){}
   document.body.classList.add("guest");
