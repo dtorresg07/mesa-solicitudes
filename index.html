@@ -299,6 +299,14 @@ body.gated .hero .kpis{display:none}
 .gw-team .step,.gw-team .step.bad{background:var(--g0,#f7f8fa);border:1px solid var(--g2)}
 .gw-team .step .num{background:var(--b0);color:#0081b3}
 body.gated #clock,body.gated #whoBox{display:none}
+
+.prioauto{margin-top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:12px;background:var(--g1,#f3f4f6);font-size:14px;color:var(--g5)}
+.prioauto:empty{display:none}
+.prioauto b.p{display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-size:14px;color:#fff}
+.prioauto b.p.Alta{background:#d64545}.prioauto b.p.Media{background:#e0a100}.prioauto b.p.Baja{background:#0aa0dc}
+.catbox{margin-top:12px;padding:14px;border:1px dashed var(--y);border-radius:12px;background:var(--y0)}
+.catbox textarea{min-height:70px}
+.cathist{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px;color:var(--g5)}.cathist li{padding:6px 0;border-top:1px solid var(--g2)}
 </style>
 </head>
 <body>
@@ -428,15 +436,16 @@ body.gated #clock,body.gated #whoBox{display:none}
 
 
         <section class="stc" data-step="detalle" data-only="apoyo">
-          <header><span class="sn">2</span><div><h3>¿En qué te ayudamos?</h3><p>La prioridad define el tiempo de respuesta (horas hábiles).</p></div></header>
+          <header><span class="sn">2</span><div><h3>¿En qué te ayudamos?</h3><p>La prioridad se asigna sola según la situación del cliente o su salud, y define el tiempo de respuesta.</p></div></header>
           <label id="lCss">CSS responsable</label>
           <div class="seg" data-for="nCss" role="radiogroup" aria-labelledby="lCss"></div>
           <select id="nCss" class="vh" tabindex="-1" aria-hidden="true"></select>
           <label id="lTipo">Tipo de apoyo</label>
           <div class="seg" data-for="nTipo" role="radiogroup" aria-labelledby="lTipo"></div>
           <select id="nTipo" class="vh" required tabindex="-1" aria-hidden="true"></select>
-          <label id="lPrio">Prioridad</label>
-          <div class="seg" data-for="nPrio" role="radiogroup" aria-labelledby="lPrio"></div>
+          <label for="nSit">Situación del cliente</label>
+          <select id="nSit"><option value="">Elige la situación</option></select>
+          <div class="prioauto" id="prioAuto"></div>
           <select id="nPrio" class="vh" tabindex="-1" aria-hidden="true"></select>
           <label for="nAsunto">Asunto</label><input id="nAsunto" maxlength="140" placeholder="Ej. Marcas duplicadas en el turno noche">
           <label for="nDesc">Observaciones</label>
@@ -542,6 +551,20 @@ window.GV_CONFIG = {
   ],
 
   // Zoho Bookings: calendario para agendar la sesión dentro de la misma solicitud
+  // Prioridad automática de "Pedir apoyo": la elige la situación; si es "No aplica", la salud del cliente
+  situaciones: [
+    { nombre: "Operación detenida", prioridad: "Alta" },
+    { nombre: "No logran marcar", prioridad: "Alta" },
+    { nombre: "Novedad con el cálculo de los reportes", prioridad: "Media" },
+    { nombre: "Posible fuga", prioridad: "Alta" },
+    { nombre: "No aplica", prioridad: null }
+  ],
+  salud: {
+    // Categoría de salud del tablero → prioridad (se ajusta al conectar el tablero de salud)
+    mapa: {},
+    defecto: "Baja"
+  },
+
   // Acceso como invitado (clientes): función de Zoho CRM expuesta como API con clave.
   // Pega aquí la URL "API Key" de la función mesa_invitado (Configuración > Funciones > REST API).
   invitado: {
@@ -582,9 +605,9 @@ window.GV_CONFIG = {
     urlRegistro: "https://crm.zoho.com/crm/org685875245/tab/CustomModule83/{id}",
     // CSS que se puede elegir en "Pedir apoyo": valor del campo "CSS Responsable" y su usuario de Zoho (propietario de la tarea)
     responsables: [
-      { nombre: "Lizeth Pachón", valor: "Lizeth Pachón", usuarioId: "3525045000321111467" },
-      { nombre: "Clara Toro", valor: "Clara Toro", usuarioId: "3525045000188386086" },
-      { nombre: "Daniela Torres", valor: "Daniela Torres Garzón", usuarioId: "3525045000652091001" }
+      { nombre: "Lizeth Pachón", valor: "Lizeth Pachón", usuarioId: "3525045000321111467", correo: "lpachon@geovictoria.pro" },
+      { nombre: "Clara Toro", valor: "Clara Toro", usuarioId: "3525045000188386086", correo: "ctoro@geovictoria.com" },
+      { nombre: "Daniela Torres", valor: "Daniela Torres Garzón", usuarioId: "3525045000652091001", correo: "dtorresg@geovictoria.com" }
     ],
     estadoInicial: "Pendiente",                 // "Estado de Tarea"
     // Tipo de solicitud de la mesa → "Tipo de tarea" del CRM
@@ -771,9 +794,60 @@ window.GV_CONFIG = {
     async one(title) { const v = this.load()[title]; return v ? { id: title, data: v } : null; },
     async put(title, data) { const db = this.load(); db[title] = data; ls.set("gv_local_db", db); return { id: title, data }; }
   };
+  // Solicitudes de apoyo compartidas: viven en CSS Tareas (Comentarios = texto legible + bloque de datos de la mesa)
+  const MARK = "MESAGV", SEP = "\n\n=== Datos de la mesa (no editar) ===\n";
+  const TMOD = (C.cssTareas && C.cssTareas.modulo) || "Tareas_Customer_Success";
+  const recent = new Map();
+  const humanOf = d => {
+    const base = String(d._base || (MARK + " · Solicitud de la Mesa de Solicitudes · Ref: " + d.code));
+    const cats = (d.cambiosCategoria || []).map(x => `• ${new Date(x.at).toLocaleString("es-CO", { timeZone: "America/Bogota" })} — ${x.porNombre || x.por}: categoría ${x.de} → ${x.a}. Motivo: ${x.motivo}`);
+    const ns = Object.values(d._notas || {}).sort((a, b) => a.at - b.at).map(n => `• ${new Date(n.at).toLocaleString("es-CO", { timeZone: "America/Bogota" })} — ${n.autorNombre || n.autor}: ${n.texto}`);
+    return base + (cats.length ? "\n\nCambios de categoría:\n" + cats.join("\n") : "") + (ns.length ? "\n\nSeguimiento:\n" + ns.join("\n") : "") + (d.plan ? "\n\nPlan de acción:\n" + d.plan : "");
+  };
+  const Ts = {
+    async all() {
+      const m = await Local.all();
+      const seen = new Set();
+      for (let page = 1; page <= 10; page++) {
+        let r;
+        try { r = await zapi(`/${TMOD}/search?criteria=${encodeURIComponent(`(Comentarios:starts_with:${MARK})`)}&fields=Comentarios&per_page=200&page=${page}`); }
+        catch (e) { break; }
+        (r.data || []).forEach(x => {
+          const c = String(x.Comentarios || ""), i = c.indexOf(SEP); if (i < 0) return;
+          try { const d = JSON.parse(c.slice(i + SEP.length)); if (!d.code) return;
+            seen.add(d.code); m.set("T|" + d.code, { id: x.id, data: d });
+            Object.entries(d._notas || {}).forEach(([nid, n]) => m.set("N|" + d.code + "|" + nid, { id: x.id, data: n }));
+          } catch (e) {}
+        });
+        if (!r.info || !r.info.more_records) break;
+      }
+      recent.forEach((v, k) => { if (Date.now() - v.at > 15 * 60000) { recent.delete(k); return; } const code = k.split("|")[1]; if (!seen.has(code) || (m.get(k) && (m.get(k).data.updatedAt || 0) < (v.r.data.updatedAt || 0))) m.set(k, v.r); });
+      return m;
+    },
+    async one(t) { return cache.get(t) || null; },
+    async put(title, data, prev) {
+      const p = title.split("|");
+      if (p[0] === "T" && data && data.cssTarea && data.cssTarea.id) {
+        const id = data.cssTarea.id, txt = humanOf(data) + SEP + JSON.stringify(data);
+        if (txt.length > 31500) throw err("invalid_argument", "La solicitud tiene demasiado seguimiento para guardarse");
+        await zapi(`/${TMOD}`, { method: "PUT", json: { data: [{ id, Comentarios: txt }] } });
+        const r = { id, data }; recent.set(title, { at: Date.now(), r }); return r;
+      }
+      if (p[0] === "N") {
+        const tk = cache.get("T|" + p[1]);
+        if (tk && tk.data && tk.data.cssTarea) {
+          const d = Object.assign({}, tk.data, { _notas: Object.assign({}, tk.data._notas || {}, { [p[2]]: data }), updatedAt: Date.now() });
+          await Ts.put("T|" + p[1], d);
+          cache.set("T|" + p[1], { id: tk.id, data: d });
+          return { id: tk.id, data };
+        }
+      }
+      return Local.put(title, data);
+    }
+  };
   let noModule = !DEMO && !Z.modulo;
   const isNoMod = e => e && (e.zcode === "INVALID_MODULE" || /module/i.test(String(e.message || "")));
-  const Store = DEMO ? Demo : {
+  const Store = DEMO ? Demo : noModule ? Ts : {
     async all() { if (noModule) return Local.all(); try { return await Zs.all(); } catch (e) { if (isNoMod(e)) { noModule = true; return Local.all(); } throw e; } },
     async one(t, id) { return noModule ? Local.one(t) : Zs.one(t, id); },
     async put(t, d, prev) { if (noModule) return Local.put(t, d); try { return await Zs.put(t, d, prev); } catch (e) { if (isNoMod(e)) { noModule = true; return Local.put(t, d); } throw e; } }
@@ -1159,7 +1233,7 @@ function renderList(){
 function renderDetail(){
   const D=$("#detail"),t=tickets.find(x=>x.code===sel);$("#board").classList.toggle("det",!!t);
   if(!t){D.innerHTML=`<p class="empty">${IC.click}Selecciona una solicitud para ver su SLA, plan de acción y seguimiento.</p>`;return}
-  const s=sla(t),now=Date.now(),cal=(t.resolvedAt||now)-t.createdAt,ed=canEdit;
+  const s=sla(t),now=Date.now(),cal=(t.resolvedAt||now)-t.createdAt,myCss=!!(t.css&&t.css.correo&&me&&String(t.css.correo).toLowerCase()===String(me).toLowerCase())||(((window.GV_CONFIG||{}).cssTareas||{}).responsables||[]).some(x=>x.correo&&me&&x.correo.toLowerCase()===String(me).toLowerCase()),ed=canEdit||myCss;
   const running=!s.done&&inHours(now);
   D.innerHTML=`<button class="btn outline back" id="back">← Volver</button>
   <div class="line" style="justify-content:space-between"><span class="code">${esc(t.code)} · ${esc(t.tipo)}${isSes(t)?"":" · Prioridad "+esc((t.prioridad||"Media").toLowerCase())}</span><span class="pill ${esc(t.estado)}">${esc(estLbl(t))}</span></div>
@@ -1188,10 +1262,13 @@ function renderDetail(){
   </div>
   <div class="sec"><h3>${IC.cal}Estado y fechas</h3>
     <div class="grid2">
-      ${s.ses?"":`<div><label for="dPrio">Prioridad</label><select id="dPrio" ${ed&&!s.done?"":"disabled"}>${(cfg.prioridades||PRIO_DEF).map(x=>`<option value="${esc(x.nombre)}"${t.prioridad===x.nombre?" selected":""}>${esc(x.nombre)} · ${esc(hrs(x.horas))} h hábiles</option>`).join("")}</select></div>`}
+      ${s.ses?"":`<div><label for="dPrio">Categoría (prioridad)</label><select id="dPrio" ${ed&&!s.done?"":"disabled"}>${(cfg.prioridades||PRIO_DEF).map(x=>`<option value="${esc(x.nombre)}"${t.prioridad===x.nombre?" selected":""}>${esc(x.nombre)} · ${esc(hrs(x.horas))} h hábiles</option>`).join("")}</select></div>`}
       <div><label for="dEst">Estado</label><select id="dEst" ${ed?"":"disabled"}>${(isSes(t)?[["abierto","Agendada"],["resuelto","Realizada"],["cerrado","Cancelada / cerrada"]]:Object.entries(EST)).map(([k,v])=>`<option value="${k}"${t.estado===k?" selected":""}>${v}</option>`).join("")}</select></div>
       </div><div class="grid2"><div><label for="dComp">Fecha compromiso de solución</label><input type="date" id="dComp" value="${esc(t.fechaCompromiso||"")}" ${ed?"":"disabled"}></div>
     </div>
+    ${s.ses?"":`<div class="catbox" id="catBox" hidden><label for="dCatWhy">¿Por qué cambias la categoría a <b id="dCatTo"></b>?</label><textarea id="dCatWhy" placeholder="Ej. El KAM la marcó alta, pero el cliente sí puede marcar; es una duda de configuración"></textarea><div class="line"><button class="btn primary" id="dCatSave">Guardar cambio de categoría</button><button class="btn outline" id="dCatCancel">Cancelar</button><span class="hint" id="dCatMsg"></span></div></div>`}
+    ${!s.ses&&(t.situacion||t.prioridadMotivo)?`<p class="hint" style="margin-top:10px">Asignada automáticamente: ${esc(t.prioridadMotivo||t.situacion)}</p>`:""}
+    ${(t.cambiosCategoria||[]).length?`<ul class="cathist">${t.cambiosCategoria.slice().reverse().map(x=>`<li><b>${esc(x.de)} → ${esc(x.a)}</b> · ${esc(x.porNombre||x.por)} · ${esc(fmt(x.at))}<br>${esc(x.motivo)}</li>`).join("")}</ul>`:""}
     ${t.resolvedAt?`<label for="dRes">Fecha y hora real de solución</label><div class="line"><input type="datetime-local" id="dRes" value="${esc(toLocalInput(t.resolvedAt))}" style="flex:1 1 220px;width:auto" ${ed?"":"disabled"}>${ed?`<button class="btn outline" id="dResSave">Guardar hora</button>`:""}</div>`:""}
     ${ed?"":`<p class="hint">Solo el responsable de la mesa cambia estado, fechas y plan.</p>`}
   </div>
@@ -1210,6 +1287,7 @@ function renderTipos(){
   const opts=cfg.tipos.map(x=>`<option>${esc(x.nombre)}</option>`).join("");
   const keep=$("#ft").value;$("#ft").innerHTML=`<option value="">Todos los tipos</option>`+opts+`<option>Sesión con CSS</option>`;$("#ft").value=keep;
   const k2=$("#nTipo").value;$("#nTipo").innerHTML=opts;if(k2)$("#nTipo").value=k2;
+  {const ns=$("#nSit");if(ns&&ns.options.length<2)ns.innerHTML=`<option value="">Elige la situación</option>`+((window.GV_CONFIG||{}).situaciones||[]).map((x,i)=>`<option value="${esc(x.nombre)}">${i+1}. ${esc(x.nombre)}${x.prioridad?` (prioridad ${esc(x.prioridad.toLowerCase())})`:" (según salud del cliente)"}</option>`).join("");}
   {const cs=$("#nCss");if(cs&&!cs.options.length)cs.innerHTML=`<option value=""></option>`+((((window.GV_CONFIG||{}).cssTareas)||{}).responsables||[]).map(x=>`<option value="${esc(x.nombre)}">${esc(x.nombre)}</option>`).join("");}
   const k4=$("#nPrio").value||"Media";$("#nPrio").innerHTML=(cfg.prioridades||PRIO_DEF).map(x=>`<option value="${esc(x.nombre)}">${esc(x.nombre)} · ${esc(hrs(x.horas))} h hábiles</option>`).join("");$("#nPrio").value=k4;
   fillPer();
@@ -1249,9 +1327,10 @@ const isoBog=ms=>new Date(ms+OFF).toISOString().slice(0,19)+"-05:00";
 const dateBog=ms=>new Date(ms+OFF).toISOString().slice(0,10);
 function tareaRecord(d){
   const s=sla(d),per=d.solicitante||{};
-  const lines=[`Solicitud de la Mesa de Solicitudes · Ref: ${d.code}`,
+  const lines=[`MESAGV · Solicitud de la Mesa de Solicitudes · Ref: ${d.code}`,
     `Solicitado por: ${per.nombre||""}${per.correo?" <"+per.correo+">":""}${per.area?" · "+per.area:""}${per.cargo?" · "+per.cargo:""}`,
     d.css?`CSS responsable: ${d.css.valor||d.css.nombre}`:"",
+    d.situacion?`Situación del cliente: ${d.situacion}${d.saludCliente?` · Salud del cliente: ${d.saludCliente}`:""}`:"",
     `Tipo: ${d.tipo} · Prioridad: ${d.prioridad||"—"} · SLA: ${hrs(d.slaHoras||0)} h hábiles · Vence: ${fmt(s.due)}`,
     d.contacto?`Contacto: ${d.contacto.name||""}${d.contacto.email?" · "+d.contacto.email:""}${d.contacto.phone?" · "+d.contacto.phone:""}`:"",
     "", `Asunto: ${d.asunto}`, "Observaciones:", d.descripcion,
@@ -1322,7 +1401,7 @@ async function searchEmp(){
   catch(e){if(n!==searchN)return;showOpts(prev.slice(0,8),zohoErr(e)||"No se pudo consultar Zoho CRM.")}
 }
 async function chooseEmp(e){
-  empSel=e;$("#empOpts").hidden=true;$("#nEmp").value="";$("#empBox").hidden=true;
+  empSel=e;setTimeout(prioApply,0);$("#empOpts").hidden=true;$("#nEmp").value="";$("#empBox").hidden=true;
   $("#empChosen").innerHTML=`<div class="chosen"><span>${IC.bld}${esc(e.name)}${e.id?"":" <small style='color:var(--bad)'>(sin verificar)</small>"}</span><button type="button" class="btn outline" id="empClear">Cambiar</button></div>`;
   const C=$("#nCon");contacts=[];
   if(!e.id){C.disabled=false;C.innerHTML=`<option value="">Sin contacto de Zoho</option>`;return}
@@ -1364,7 +1443,7 @@ window.addEventListener("hashchange",route);
 ["#fq","#fe","#ft"].forEach(s=>$(s).addEventListener("input",renderList));
 $("#list").addEventListener("click",e=>{const r=e.target.closest(".row");if(r)select(r.dataset.id)});
 $("#list").addEventListener("keydown",e=>{const r=e.target.closest(".row");if(r&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(r.dataset.id)}});
-$("#nTipo").addEventListener("change",slaHint);$("#nCss").addEventListener("change",()=>{setMsg($("#nMsg"),"");if(typeof updSummary==="function")updSummary()});$("#nPrio").addEventListener("change",slaHint);
+$("#nSit").addEventListener("change",()=>{setMsg($("#nMsg"),"");prioApply()});$("#nTipo").addEventListener("change",slaHint);$("#nCss").addEventListener("change",()=>{setMsg($("#nMsg"),"");if(typeof updSummary==="function")updSummary()});$("#nPrio").addEventListener("change",slaHint);
 $("#nEmp").addEventListener("input",()=>{clearTimeout(searchT);searchT=setTimeout(searchEmp,400)});
 $("#nEmp").addEventListener("focus",()=>{if($("#nEmp").value.trim().length>1)searchEmp()});
 $("#empOpts").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
@@ -1379,6 +1458,8 @@ $("#fNew").addEventListener("submit",async e=>{
   if(conn.ms.state!=="ok"||conn.zoho.state!=="ok"){setMsg(M,"Conecta tu Zoho CRM con tu cuenta corporativa (@"+DOMAIN+") para crear solicitudes.",true);openGate();return}
   const per=curPer();if(!per){setMsg(M,"Conecta tu Zoho CRM para identificarte como solicitante.",true);openGate();return}
   if(!fMode){setMsg(M,"Elige si necesitas apoyo o agendar una sesión.",true);return}
+  if(fMode==="apoyo"&&!$("#nSit").value){setMsg(M,"Elige la situación del cliente (paso 2).",true);$("#nSit").focus();return}
+  if(fMode==="apoyo")prioApply();
   if(fMode==="apoyo"&&!$("#nCss").value){setMsg(M,"Elige el CSS responsable (paso 2).",true);document.querySelector('.seg[data-for="nCss"] button')?.focus();return}
   if(fMode==="apoyo"&&(!$("#nAsunto").value.trim()||!$("#nDesc").value.trim())){setMsg(M,"Escribe el asunto y las observaciones (paso 3).",true);(!$("#nAsunto").value.trim()?$("#nAsunto"):$("#nDesc")).focus();return}
   if($("#bkOn").checked&&!booking){setMsg(M,"Falta elegir día y hora de la sesión (paso 4), o desmarca “Agendar una sesión”. Si ya la agendaste, pulsa “Ya la agendé”.",true);$("#bkBox").scrollIntoView({block:"center"});return}
@@ -1386,7 +1467,7 @@ $("#fNew").addEventListener("submit",async e=>{
   const ci=$("#nCon").value,c=ci!==""&&contacts[+ci]?contacts[+ci]:null;
   const now=Date.now(),x=loc(now),pre=(tp.nombre.normalize("NFD").replace(/[^A-Za-z]/g,"").slice(0,2)||"SO").toUpperCase();
   const code=`${pre}-${String(x.getUTCFullYear()).slice(2)}${String(x.getUTCMonth()+1).padStart(2,"0")}${String(x.getUTCDate()).padStart(2,"0")}-${Math.random().toString(36).slice(2,5).toUpperCase()}`;
-  const doc={code,tipo:tp.nombre,slaHoras:ses?null:+prioH($("#nPrio").value),prioridad:ses?null:$("#nPrio").value,modo:ses?"sesion":"apoyo",css:ses?null:((CTC.responsables||[]).find(x=>x.nombre===$("#nCss").value)||null),empresa:{id:empSel.id||null,name:empSel.name},
+  const doc={code,tipo:tp.nombre,slaHoras:ses?null:+prioH($("#nPrio").value),prioridad:ses?null:$("#nPrio").value,modo:ses?"sesion":"apoyo",situacion:ses?null:$("#nSit").value,prioridadMotivo:ses?null:((prioCalc()||{}).motivo||""),saludCliente:ses?null:((prioCalc()||{}).salud||null),css:ses?null:((CTC.responsables||[]).find(x=>x.nombre===$("#nCss").value)||null),empresa:{id:empSel.id||null,name:empSel.name},
     contacto:c?{id:c.id,name:c.name,email:c.email,phone:$("#nTel").value.trim()||c.phone}:null,agenda:$("#bkOn").checked&&booking?Object.assign({duracion:bkDur},booking):null,solicitante:per,area:per.area,creadoPor365:{nombre:conn.ms.name||"",correo:conn.ms.email||""},asunto:ses?($("#nTema").value.trim()||"Sesión con el equipo CSS"):$("#nAsunto").value.trim(),
     descripcion:ses?$("#nTema").value.trim():$("#nDesc").value.trim(),estado:"abierto",createdAt:now,createdBy:me,resolvedAt:null,primeraRespuestaAt:null,plan:"",fechaCompromiso:"",updatedAt:now};
   $("#nSubmit").disabled=true;
@@ -1400,12 +1481,12 @@ $("#fNew").addEventListener("submit",async e=>{
   let tarea=null;
   if(!ses&&window.GV_RT&&GV_RT.cssTarea){
     setMsg(M,"Creando la tarea en CSS Tareas…");
-    try{tarea=await GV_RT.cssTarea.create(tareaRecord(doc),(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
+    try{const rec=tareaRecord(doc);doc._base=rec.Comentarios;tarea=await GV_RT.cssTarea.create(rec,(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
     catch(err){setMsg(M,"No se pudo crear la tarea en CSS Tareas"+(err&&err.message?": "+err.message:"")+". Revisa tu permiso en ese módulo e intenta de nuevo.",true);$("#nSubmit").disabled=false;return}
   }
-  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();setMode("")};
+  const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");if($("#prioAuto"))$("#prioAuto").innerHTML="";pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();setMode("")};
   try{await db.doc("tickets/"+code).set(doc);
-    $("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();
+    $("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");if($("#prioAuto"))$("#prioAuto").innerHTML="";pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();
     setMsg(M,ses?`Sesión ${code} registrada: ${bkWhen(doc.agenda)}.`:`Solicitud ${code} creada${tarea?" y registrada en CSS Tareas":""}. ${inHours(now)?"El reloj SLA ya está corriendo.":"El reloj SLA empezará "+fmt(nextStart(now))+"."}`);setMode("");
     location.hash="#tickets";select(code)}
   catch(err){
@@ -1422,12 +1503,20 @@ $("#detail").addEventListener("change",async e=>{
     if(v!=="abierto"&&!t.primeraRespuestaAt)d.primeraRespuestaAt=now;
     await upd(t.code,d)}
   if(e.target.id==="dComp")await upd(t.code,{fechaCompromiso:e.target.value});
-  if(e.target.id==="dPrio"){const h=prioH(e.target.value);if(h)await upd(t.code,{prioridad:e.target.value,slaHoras:+h})}
+  if(e.target.id==="dPrio"){const v=e.target.value;if(v===t.prioridad){$("#catBox").hidden=true;return}$("#dCatTo").textContent=v;$("#catBox").hidden=false;$("#dCatWhy").focus()}
 });
 $("#detail").addEventListener("click",async e=>{
   const t=tickets.find(x=>x.code===sel);const id=e.target.id;
   if(id==="back"){sel=null;if(unNotes){unNotes();unNotes=null}renderList();renderDetail();return}
   if(!t)return;
+  if(id==="dCatCancel"){$("#dPrio").value=t.prioridad;$("#catBox").hidden=true;return}
+  if(id==="dCatSave"){const v=$("#dPrio").value,why=$("#dCatWhy").value.trim(),h=prioH(v);
+    if(why.length<5){$("#dCatMsg").textContent="Escribe el motivo del cambio.";$("#dCatWhy").focus();return}
+    if(!h)return;e.target.disabled=true;
+    const ch={de:t.prioridad||"—",a:v,motivo:why,por:me,porNombre:(conn.ms&&conn.ms.name)||me,at:Date.now()};
+    const ok=await upd(t.code,{prioridad:v,slaHoras:+h,cambiosCategoria:(t.cambiosCategoria||[]).concat([ch])});
+    if(ok&&t.cssTarea&&t.cssTarea.id&&window.GV_RT&&GV_RT.cssTarea){const nt=Object.assign({},t,{prioridad:v,slaHoras:+h});GV_RT.cssTarea.update(t.cssTarea.id,{Fecha_Comprometida:isoBog(sla(nt).due)}).catch(()=>{})}
+    e.target.disabled=false;return}
   if(id==="dPlanSave"){const v=$("#dPlan").value.trim();if(v===(t.plan||""))return;e.target.disabled=true;
     const d={plan:v,planAt:Date.now()};if(!t.primeraRespuestaAt)d.primeraRespuestaAt=Date.now();await upd(t.code,d);e.target.disabled=false}
   if(id==="dResSave"){const ms=fromLocalInput($("#dRes").value);if(!ms||ms<t.createdAt){$("#dRes").setCustomValidity("Debe ser posterior a la creación");$("#dRes").reportValidity();return}
@@ -1442,6 +1531,22 @@ $("#detail").addEventListener("click",async e=>{
 $("#tipos").addEventListener("click",e=>{if(e.target.classList.contains("rm")){const i=+e.target.closest(".line").dataset.i;readTipos();readPers();cfgDraft.tipos.splice(i,1);cfg={...cfg,tipos:cfgDraft.tipos,personas:cfgDraft.personas};renderAjustes()}});
 let cfgDraft={tipos:[],personas:[]};
 let GUEST=null;
+/* ---------- Prioridad automática ---------- */
+function saludOf(emp){const S=window.GV_SALUD;if(!S||!emp)return null;return (emp.id&&S.byId&&S.byId[emp.id])||(S.byName&&S.byName[nName(emp.name)])||null}
+function prioCalc(){
+  const C=window.GV_CONFIG||{},sit=((C.situaciones)||[]).find(x=>x.nombre===($("#nSit")&&$("#nSit").value));
+  if(!sit)return null;
+  if(sit.prioridad)return{prioridad:sit.prioridad,motivo:`Situación: ${sit.nombre}`};
+  const h=saludOf(empSel),M=(C.salud||{}).mapa||{},def=(C.salud||{}).defecto||"Baja";
+  if(h&&M[h])return{prioridad:M[h],motivo:`Salud del cliente: ${h}`,salud:h};
+  return{prioridad:def,motivo:h?`Salud del cliente: ${h}`:"Sin dato de salud del cliente",salud:h||null};
+}
+function prioApply(){
+  const r=prioCalc(),box=$("#prioAuto");if(!box)return r;
+  if(!r){box.innerHTML="";return null}
+  $("#nPrio").value=r.prioridad;box.innerHTML=`Prioridad <b class="p ${esc(r.prioridad)}">${esc(r.prioridad)} · ${esc(hrs(prioH(r.prioridad)))} h hábiles</b><span>${esc(r.motivo)}</span>`;
+  if(typeof slaHint==="function")slaHint();if(typeof updSummary==="function")updSummary();return r;
+}
 const nName=x=>String(x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\s+/g," ").trim().toLowerCase();
 function cssAgenda(name){const m=((window.GV_CONFIG||{}).bookings||{}).porCss||{};const k=Object.keys(m).find(k=>nName(k)===nName(name));return k?Object.assign({nombre:k},m[k]):null}
 const maskTel=t=>{const d=String(t||"").replace(/\D/g,"");return d.length>4?"••• ••• "+d.slice(-4):d};
@@ -1785,7 +1890,7 @@ function updSummary(){
     ["Tema",$("#nTema").value.trim()||"Sin tema (opcional)",$("#nTema").value.trim()?"ok":"opt"],
     ["Duración",bkDur||"—","ok"],["Día y hora",f.booked?bkWhen(booking):"Falta elegir en el calendario",f.booked?"ok":"todo"]]):base.concat([
     ["CSS responsable",$("#nCss").value||"Falta elegirlo",$("#nCss").value?"ok":"todo"],
-    ["Tipo y prioridad",$("#nTipo").value+" · "+$("#nPrio").value,"ok"],
+    ["Tipo y prioridad",$("#nSit").value?$("#nTipo").value+" · "+$("#nPrio").value:"Falta la situación del cliente",$("#nSit").value?"ok":"todo"],
     ["Asunto y observaciones",f.asunto&&f.desc?$("#nAsunto").value.trim():"Falta "+[!f.asunto&&"asunto",!f.desc&&"observaciones"].filter(Boolean).join(" y "),f.asunto&&f.desc?"ok":"todo"],
     ["Documentos",f.files?`${f.files} archivo${f.files>1?"s":""}`:"Ninguno (opcional)",f.files?"ok":"opt"]]);
   $("#sumList").innerHTML=items.map(([k,v,st])=>`<li class="${st}"><span class="st"></span><span><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></span></li>`).join("");
