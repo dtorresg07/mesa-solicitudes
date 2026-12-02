@@ -561,7 +561,8 @@ window.GV_CONFIG = {
   ],
   salud: {
     // Categoría de salud del tablero → prioridad (se ajusta al conectar el tablero de salud)
-    mapa: {},
+    archivo: "salud.json",   // salud por cuenta del CRM (tablero Global Customer Success), cifrada por id de cuenta
+    mapa: { "Crítico": "Alta", "En Riesgo": "Media", "Sin Uso": "Media", "Saludable": "Baja" },
     defecto: "Baja"
   },
 
@@ -1532,7 +1533,20 @@ $("#tipos").addEventListener("click",e=>{if(e.target.classList.contains("rm")){c
 let cfgDraft={tipos:[],personas:[]};
 let GUEST=null;
 /* ---------- Prioridad automática ---------- */
-function saludOf(emp){const S=window.GV_SALUD;if(!S||!emp)return null;return (emp.id&&S.byId&&S.byId[emp.id])||(S.byName&&S.byName[nName(emp.name)])||null}
+const SALUD={dir:null,cache:{}};
+async function saludLoad(id){
+  if(!id)return null;if(id in SALUD.cache)return SALUD.cache[id];
+  const f=(((window.GV_CONFIG||{}).salud)||{}).archivo;if(!f||!crypto.subtle)return null;
+  try{if(!SALUD.dir)SALUD.dir=await fetch(f+"?t="+Math.floor(Date.now()/600000),{cache:"no-store"}).then(r=>r.json());
+    const D=SALUD.dir,te=new TextEncoder(),base=await crypto.subtle.importKey("raw",te.encode("acc:"+id),"PBKDF2",false,["deriveBits"]);
+    const b=new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt:te.encode(D.s),iterations:D.i,hash:"SHA-256"},base,328));
+    const k=btoa(String.fromCharCode(...b.slice(0,9))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+    const blob=D.d[k];if(!blob){SALUD.cache[id]=null;return null}
+    const raw=Uint8Array.from(atob(blob),c=>c.charCodeAt(0)),key=await crypto.subtle.importKey("raw",b.slice(9,41),"AES-GCM",false,["decrypt"]);
+    const v=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12)},key,raw.slice(12))));
+    SALUD.cache[id]=v.s||null;return SALUD.cache[id]}catch(e){return null}
+}
+function saludOf(emp){return emp&&emp.id?(SALUD.cache[emp.id]||null):null}
 function prioCalc(){
   const C=window.GV_CONFIG||{},sit=((C.situaciones)||[]).find(x=>x.nombre===($("#nSit")&&$("#nSit").value));
   if(!sit)return null;
@@ -1542,6 +1556,7 @@ function prioCalc(){
   return{prioridad:def,motivo:h?`Salud del cliente: ${h}`:"Sin dato de salud del cliente",salud:h||null};
 }
 function prioApply(){
+  if(empSel&&empSel.id&&!(empSel.id in SALUD.cache)){saludLoad(empSel.id).then(()=>prioApply());}
   const r=prioCalc(),box=$("#prioAuto");if(!box)return r;
   if(!r){box.innerHTML="";return null}
   $("#nPrio").value=r.prioridad;box.innerHTML=`Prioridad <b class="p ${esc(r.prioridad)}">${esc(r.prioridad)} · ${esc(hrs(prioH(r.prioridad)))} h hábiles</b><span>${esc(r.motivo)}</span>`;
