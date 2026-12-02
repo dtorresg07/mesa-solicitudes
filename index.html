@@ -469,6 +469,8 @@ body.gated #clock,body.gated #whoBox{display:none}
         <section class="stc" data-step="sesion" id="bkBox" data-only="sesion">
           <header><span class="sn">2</span><div><h3>Elige día y hora</h3><p>El calendario ya trae la empresa, el contacto, su teléfono y tu correo. Solo eliges el día y la hora.</p></div></header>
           <input type="checkbox" id="bkOn" class="vh" tabindex="-1" aria-hidden="true">
+          <div id="sesCssWrap"><label id="lSesCss">¿Con qué CSS?</label>
+          <div class="seg" id="sesCss" role="radiogroup" aria-labelledby="lSesCss"></div></div>
           <label id="lDur">Duración</label>
           <div class="seg" id="durSeg" role="radiogroup" aria-labelledby="lDur"></div>
           <label for="nTema">Tema de la sesión <span class="opt">opcional</span></label>
@@ -822,7 +824,7 @@ window.GV_CONFIG = {
   // Comentarios (máx. 2000) lleva el texto legible; los datos completos van en una Nota "MESAGV-DATOS" de la tarea
   const NOTE_T = "MESAGV-DATOS", noteIds = {};
   const TF = "Comentarios,Name,CSS_Responsable,Created_Time,Estado_de_Reuni_n,Nombre_Empresa,Contacto,Correo_electr_nico_contacto,Tel_fono_contacto,Owner";
-  const EST_BACK = { "Pendiente": "abierto", "En proceso": "en_progreso", "Realizado": "resuelto", "Cancelado": "cerrado" };
+  const EST_BACK = { "Pendiente": "abierto", "Agendado": "abierto", "Reagendado": "abierto", "En proceso": "en_progreso", "Realizado": "resuelto", "Cancelado": "cerrado" };
   function legacy(x) {
     const c = String(x.Comentarios || ""), g = re => { const m = c.match(re); return m ? m[1].trim() : ""; };
     const code = g(/Ref:\s*([A-Z]{2}-\d{6}-[A-Z0-9]{3})/); if (!code) return null;
@@ -832,7 +834,7 @@ window.GV_CONFIG = {
     const obs = (c.split(/Observaciones:\n/)[1] || "").split(/\n\nAdjuntos|\n\nCambios de categoría|\n\nSeguimiento:|\n\nPlan de acción:/)[0].trim();
     const resp = ((C.cssTareas || {}).responsables || []).find(r => r.valor === x.CSS_Responsable);
     return {
-      code, legacy: true, modo: "apoyo", tipo: g(/Tipo:\s*([^·\n]+)/), prioridad: pr || "Media", slaHoras: sla,
+      code, legacy: true, modo: /Sesión agendada/.test(c) ? "sesion" : "apoyo", agenda: /Sesión agendada/.test(c) ? { manual: !g(/Sesión:\s*([^\n]+)/), start_time: g(/Sesión:\s*([^·\n]+)/) } : null, tipo: g(/Tipo:\s*([^·\n]+)/), prioridad: pr || "Media", slaHoras: sla,
       situacion: g(/Situación del cliente:\s*([^·\n]+)/) || null, saludCliente: g(/Salud del cliente:\s*([^·\n]+)/) || null,
       createdAt: Date.parse(x.Created_Time) || Date.now(), estado: EST_BACK[x.Estado_de_Reuni_n] || "abierto",
       asunto: g(/Asunto:\s*([^\n]+)/) || x.Name, descripcion: obs,
@@ -1410,11 +1412,32 @@ function tareaRecord(d){
   if(d.css){r.CSS_Responsable=d.css.valor||d.css.nombre;if(d.css.usuarioId)r.Owner={id:d.css.usuarioId}}
   return r;
 }
+function sesionWhenMs(a){if(!a)return null;const w=a.start_time||a.appointment_start_time||a.booking_start_time||a.start_date_time||a.booking_date||a.date||"";if(!w)return null;
+  let ms=Date.parse(w);if(isNaN(ms)){const m=String(w).match(/(\d{1,2})[-\/ ]([A-Za-z]{3})[-\/ ](\d{4})\s+(\d{1,2}):(\d{2})(?:\s*([AP]M))?/i);if(m){const mo="janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[2].toLowerCase())/3;let h=+m[4];if(m[6]){h=h%12+(/p/i.test(m[6])?12:0)}ms=Date.UTC(+m[3],mo,+m[1],h+5,+m[5])}}
+  return isNaN(ms)?null:ms}
+function sesionRecord(d){
+  const a=d.agenda||{},who=a.staff_name||a.assigned_to||a.staff||"",per=d.solicitante||{};
+  const R=(CTC.responsables||[]).find(x=>(who&&(nName(x.valor)===nName(who)||nName(x.nombre)===nName(who)))||(!who&&sesCss&&x.valor===sesCss));
+  const lines=[`MESAGV · Sesión agendada desde la Mesa de Solicitudes · Ref: ${d.code}`,
+    `Solicitado por: ${per.nombre||""}${per.correo?" <"+per.correo+">":""}${per.area?" · "+per.area:""}${per.cargo?" · "+per.cargo:""}`,
+    `Sesión: ${bkWhen(a)}${a.duracion?" · Duración "+a.duracion:""}`,
+    d.contacto?`Contacto: ${d.contacto.name||""}${d.contacto.email?" · "+d.contacto.email:""}${d.contacto.phone?" · "+d.contacto.phone:""}`:"",
+    `Tema: ${d.asunto}`].filter(Boolean).join("\n");
+  const r={Name:`Sesión ${a.duracion||""} - ${d.empresa.name}`.replace(/\s+/g," ").slice(0,120),Tipo_de_gesti_n:"Gestión de acompañamiento",Tipo_de_tareas:"Reunión Online",Estado_de_Reuni_n:"Agendado",Comentarios:lines.slice(0,1990)};
+  const ms=sesionWhenMs(a);if(ms)r.Fecha_Comprometida=isoBog(ms);
+  if(d.empresa.id)r.Nombre_Empresa={id:d.empresa.id};
+  if(d.contacto&&d.contacto.id&&/^\d{10,}$/.test(String(d.contacto.id)))r.Contacto={id:d.contacto.id};
+  if(d.contacto&&d.contacto.email)r.Correo_electr_nico_contacto=d.contacto.email;
+  if(d.contacto&&d.contacto.phone)r.Tel_fono_contacto=String(d.contacto.phone).slice(0,30);
+  if(/^(Enterprise|SMB)$/i.test(per.area||""))r.Segmento_de_gesti_n=/smb/i.test(per.area)?"SMB":"Enterprise";
+  if(R){r.CSS_Responsable=R.valor||R.nombre;if(R.usuarioId)r.Owner={id:R.usuarioId};d.css=Object.assign({},R)}
+  return r;
+}
 function tareaSync(t){
   const id=t&&t.cssTarea&&t.cssTarea.id;if(!id||!window.GV_RT||!GV_RT.cssTarea)return;
   const s=sla(t),f={};
-  const est=(CTC.estados||{})[t.estado];if(est)f.Estado_de_Reuni_n=est;
-  if(t.primeraRespuestaAt){f.Fecha_primera_acci_n_CSS=dateBog(t.primeraRespuestaAt);f.Cumpli_SLA_primera_acci_n=biz(t.createdAt,t.primeraRespuestaAt)<=s.target?"Si":"No"}
+  const est=isSes(t)?({abierto:"Agendado",resuelto:"Realizado",cerrado:"Cancelado"})[t.estado]:(CTC.estados||{})[t.estado];if(est)f.Estado_de_Reuni_n=est;
+  if(t.primeraRespuestaAt&&!isSes(t)){f.Fecha_primera_acci_n_CSS=dateBog(t.primeraRespuestaAt);f.Cumpli_SLA_primera_acci_n=biz(t.createdAt,t.primeraRespuestaAt)<=s.target?"Si":"No"}
   const fc=t.fechaCompromiso&&fromLocalInput(String(t.fechaCompromiso).length===10?t.fechaCompromiso+"T17:00":t.fechaCompromiso);
   if(fc)f.Fecha_Comprometida=isoBog(fc);
   GV_RT.cssTarea.update(id,f).catch(()=>{});
@@ -1542,9 +1565,9 @@ $("#fNew").addEventListener("submit",async e=>{
     doc.adjuntos=pending.map(p=>p.done);
   }
   let tarea=null;
-  if(!ses&&window.GV_RT&&GV_RT.cssTarea){
-    setMsg(M,"Creando la tarea en CSS Tareas…");
-    try{const rec=tareaRecord(doc);doc._base=rec.Comentarios;tarea=await GV_RT.cssTarea.create(rec,(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
+  if(!GUEST&&window.GV_RT&&GV_RT.cssTarea){
+    setMsg(M,ses?"Registrando la sesión en CSS Tareas…":"Creando la tarea en CSS Tareas…");
+    try{const rec=ses?sesionRecord(doc):tareaRecord(doc);doc._base=rec.Comentarios;tarea=await GV_RT.cssTarea.create(rec,(doc.adjuntos||[]).map(a=>a.id));doc.cssTarea=tarea}
     catch(err){setMsg(M,"No se pudo crear la tarea en CSS Tareas"+(err&&err.message?": "+err.message:"")+". Revisa tu permiso en ese módulo e intenta de nuevo.",true);$("#nSubmit").disabled=false;return}
   }
   const done=()=>{$("#fNew").reset();clearEmp();renderTipos();fillPer();if(typeof renderSeg==="function")renderSeg("nCss");if($("#prioAuto"))$("#prioAuto").innerHTML="";pending=[];if(GUEST)setTimeout(()=>enterGuest(GUEST),0);renderFiles();bkReset();setMode("")};
@@ -1887,7 +1910,10 @@ function bkData(){const per=curPer(),ci=$("#nCon").value,c=ci!==""&&contacts[+ci
   if(GUEST){const a=cssAgenda(GUEST.css);return{kam:GUEST.cssCorreo||(a&&a.correo)||"",empresa:GUEST.empresa||"",contacto:GUEST.contacto||"",telefono:String(GUEST.telefono||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
   return{kam:per?per.correo:"",empresa:empSel?empSel.name:"",contacto:c?c.name:"",telefono:($("#nTel").value||"").replace(/[^\d+]/g,"").replace(/^\+?57(?=\d{10}$)/,"")}}
 let bkDur=null;
-function bkDs(){if(GUEST){const a=cssAgenda(GUEST.css);if(!a)return [];return a.duraciones&&a.duraciones.length?a.duraciones:(BK.duraciones||[])}return BK.duraciones||[]}
+let sesCss="";
+function renderSesCss(){const b=$("#sesCss");if(!b)return;$("#sesCssWrap").hidden=!!GUEST;const R=(((window.GV_CONFIG||{}).cssTareas)||{}).responsables||[];
+  b.innerHTML=[["","Cualquiera"]].concat(R.map(x=>[x.valor,x.nombre])).map(([v,l])=>`<button type="button" role="radio" data-v="${esc(v)}" aria-checked="${sesCss===v}">${esc(l)}</button>`).join("")}
+function bkDs(){if(!GUEST&&sesCss){const a=cssAgenda(sesCss);if(a&&a.duraciones&&a.duraciones.length)return a.duraciones}if(GUEST){const a=cssAgenda(GUEST.css);if(!a)return [];return a.duraciones&&a.duraciones.length?a.duraciones:(BK.duraciones||[])}return BK.duraciones||[]}
 function bkBase(){const ds=bkDs();if(GUEST&&!ds.length)return "";const x=ds.find(z=>z.nombre===bkDur)||ds[ds.length-1];return x?x.url:BK.url}
 function renderDur(){const box=$("#durSeg");if(!box)return;const ds=bkDs();if(bkDur&&!ds.some(z=>z.nombre===bkDur))bkDur=null;if(!bkDur&&ds.length)bkDur=ds[ds.length-1].nombre;
   box.innerHTML=ds.map(x=>`<button type="button" role="radio" aria-checked="${x.nombre===bkDur}" data-v="${esc(x.nombre)}">${esc(x.nombre)}</button>`).join("");$("#lDur").hidden=box.hidden=!ds.length}
@@ -1995,6 +2021,7 @@ document.querySelector(".modes").addEventListener("click",e=>{const b=e.target.c
 
 
 /* ---------- Duración de la sesión ---------- */
+$("#sesCss").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b||booking)return;sesCss=b.dataset.v;renderSesCss();renderDur();bkSrc="";bkRender();updSummary()});renderSesCss();
 $("#durSeg").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b||booking)return;bkDur=b.dataset.v;renderDur();bkSrc="";bkRender();updSummary()});
 renderDur();
 
