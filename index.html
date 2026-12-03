@@ -688,7 +688,7 @@ window.GV_CONFIG = {
     if (!q.get("booking_id")) return;
     const params = {}; q.forEach((v, k) => { if (k && k.length < 60) params[k] = String(v).slice(0, 300); });
     if (window.parent && window.parent !== window) {
-      try { window.parent.postMessage({ type: "gv-booking", params }, location.origin); } catch (e) {}
+      ["https://gv-actas.vercel.app", "https://dtorresg07.github.io", location.origin].forEach(o => { try { window.parent.postMessage({ type: "gv-booking", params }, o); } catch (e) {} });
       document.documentElement.innerHTML = "<body style='margin:0;font-family:system-ui;color:#1f7a3f;background:#e9f7ef;display:grid;place-items:center;height:100vh;font-size:18px;font-weight:700'>✓ Sesión agendada. Ya puedes crear la solicitud.</body>";
       throw new Error("booking-return");
     }
